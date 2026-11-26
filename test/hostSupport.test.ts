@@ -54,7 +54,7 @@ describe('dataviewStatus', () => {
     expect(dataviewStatus(app({ dataview: dataview({}) }, []))).toEqual({ state: 'missing' })
     expect(dataviewStatus(app({ dataview: dataview({}) }))).toEqual({ state: 'not_ready', version: '0.5.68' })
     const api = fakeApi('x')
-    expect(dataviewStatus(app({ dataview: dataview({ api, index: { initialized: false } }) }))).toEqual({ state: 'not_ready', version: '0.5.68' })
+    expect(dataviewStatus(app({ dataview: dataview({ api, index: { initialized: false } }) }))).toEqual({ state: 'not_ready', version: '0.5.68', api })
     expect(dataviewStatus(app({ dataview: dataview({ api, index: { initialized: true } }) }))).toEqual({ state: 'ready', version: '0.5.68', api })
   })
   it('falls back to api.index.initialized and never throws', () => {

@@ -33,6 +33,7 @@ export default class VerbexDataviewBridge extends Plugin {
       {
         hostSupported: () => hostSupport(app) === 'supported',
         dataview: () => dataviewStatus(app),
+        locale: obsidianLocale,
         noteExists: (path) => {
           const file = app.vault.getAbstractFileByPath(path)
           return !!file && 'extension' in file && (file as TFile).extension.toLowerCase() === 'md'

@@ -1,6 +1,8 @@
 import { App, Plugin, PluginSettingTab, Setting } from 'obsidian'
 import { dataviewStatus, hostSupport, pickLocale } from '../provider/hostSupport'
 import { agentSkillNames } from '../provider/agentSkills'
+import { unavailableReason } from '../provider/availability'
+import { TOOL_NAMES } from '../provider/protocol'
 import { getLanguage } from 'obsidian'
 
 type Text = { ko: string; en: string }
@@ -15,6 +17,8 @@ const T = {
   dvOff: { ko: '꺼짐: 설정의 커뮤니티 플러그인에서 켜십시오.', en: 'Not enabled: turn it on in Settings → Community plugins.' } as Text,
   dvOn: { ko: '켜짐', en: 'Enabled' } as Text,
   dvWait: { ko: '켜짐, 색인 준비 중', en: 'Enabled, index not ready yet' } as Text,
+  toolOk: { ko: '사용 가능', en: 'Available' } as Text,
+  toolNo: { ko: '지금 쓸 수 없음: ', en: 'Not available right now: ' } as Text,
   skills: { ko: 'Verbex에 제공하는 Skill', en: 'Skills offered to Verbex' } as Text,
   readOnly: {
     ko: '읽기 전용입니다. DQL만 실행하며 DataviewJS와 인라인 쿼리는 실행하지 않습니다. 결과의 모든 행은 출처 노트와 함께 Verbex에 전달되어 AI 비공개 노트가 섞이면 결과 전체가 거절됩니다.',
@@ -44,6 +48,10 @@ export class BridgeSettingTab extends PluginSettingTab {
     new Setting(containerEl)
       .setName(t(T.dataview))
       .setDesc(status.state === 'missing' ? t(T.dvOff) : `${status.state === 'ready' ? t(T.dvOn) : t(T.dvWait)}${version}`)
+    for (const tool of TOOL_NAMES) {
+      const reason = unavailableReason(tool, status, locale)
+      new Setting(containerEl).setName(tool).setDesc(reason ? `${t(T.toolNo)}${reason}` : t(T.toolOk))
+    }
     new Setting(containerEl).setName(t(T.skills)).setDesc(agentSkillNames(locale).join(', ') || '-')
   }
 }

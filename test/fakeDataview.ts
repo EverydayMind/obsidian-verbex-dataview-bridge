@@ -58,11 +58,12 @@ const cell = (value: unknown): string => {
   return String(value)
 }
 
-export function ports(overrides: Partial<Omit<BridgePorts, 'dataview'>> & { api?: FakeApi; notes?: Record<string, string>; host?: boolean; dataview?: DataviewStatus } = {}): BridgePorts {
+export function ports(overrides: Partial<Omit<BridgePorts, 'dataview'>> & { api?: FakeApi; notes?: Record<string, string>; host?: boolean; locale?: 'ko' | 'en'; dataview?: DataviewStatus } = {}): BridgePorts {
   const notes = overrides.notes ?? {}
   return {
     hostSupported: overrides.hostSupported ?? (() => overrides.host ?? true),
     dataview: overrides.dataview ? () => overrides.dataview! : overrides.dataview === undefined && overrides.api ? () => ({ state: 'ready', version: '0.5.68', api: overrides.api! }) : () => ({ state: 'missing' }),
+    locale: () => overrides.locale ?? 'en',
     noteExists: overrides.noteExists ?? ((path) => path in notes),
     readNote: overrides.readNote ?? (async (path) => notes[path] ?? ''),
   }

@@ -35,8 +35,9 @@ export type DataviewApiLike = {
 
 export type DataviewStatus =
   | { state: 'missing' }
-  | { state: 'not_ready'; version?: string }
-  | { state: 'ready'; version?: string; api: DataviewApiLike }
+  /** `api` is present when Dataview's API object exists but its index is not initialised yet. Members are checked per tool. */
+  | { state: 'not_ready'; version?: string; api?: unknown }
+  | { state: 'ready'; version?: string; api: unknown }
 
 /** Widgets.listPair (data-model/value.ts): LIST rows with an id keep { key, value }. */
 export function isListPair(value: unknown): value is { key: unknown; value: unknown } {

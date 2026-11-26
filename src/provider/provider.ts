@@ -2,6 +2,8 @@ import type { DataviewApiLike, DataviewStatus } from '../dql/dataviewTypes'
 import { guardQuery, normalizeNotePath } from '../dql/guards'
 import { scanNote } from '../dql/noteBlocks'
 import { QueryOutcome, RESULT_TEXT_CHARS, boundedMessage, runDql } from '../dql/runQuery'
+import { buildToolAvailability } from './availability'
+import { resolveDataview } from './capabilities'
 import { describeAgentAssets, readAgentAsset } from './agentSkills'
 import { buildDescriptor } from './descriptor'
 import {
@@ -19,6 +21,8 @@ export type BridgePorts = {
   /** True while a host advertising host-capabilities-v1 is loaded. Read on every call. */
   hostSupported(): boolean
   dataview(): DataviewStatus
+  /** Obsidian UI language, for the people-facing reasons of toolAvailability(). */
+  locale(): 'ko' | 'en'
   noteExists(path: string): boolean
   readNote(path: string): Promise<string>
 }
@@ -39,6 +43,7 @@ export const ERROR_CODES = [
   'INTERNAL',
   'HOST_UNSUPPORTED',
   'DATAVIEW_DISABLED',
+  'DATAVIEW_API_UNAVAILABLE',
   'INDEX_NOT_READY',
   'QUERY_FAILED',
   'SOURCE_UNKNOWN',
@@ -75,13 +80,19 @@ function checkNote(ports: BridgePorts, raw: unknown, label: string): { path: str
 }
 
 /** Dataview must be on and indexed. The tool list never depends on this, so approvals do not change when it toggles. */
-function readyApi(ports: BridgePorts): { api: DataviewApiLike } | { error: ToolResult } {
-  const status = ports.dataview()
-  if (status.state === 'missing')
+function readyApi(ports: BridgePorts, tool: ToolName): { api: DataviewApiLike } | { error: ToolResult } {
+  const resolved = resolveDataview(ports.dataview(), tool)
+  if (resolved.ok) return { api: resolved.api }
+  if (resolved.problem === 'disabled')
     return { error: errorResult('DATAVIEW_DISABLED', 'Dataview is not enabled; turn it on in Settings → Community plugins.') }
-  if (status.state === 'not_ready')
-    return { error: errorResult('INDEX_NOT_READY', 'The Dataview index is not ready yet. Try again in a few seconds.', true) }
-  return { api: status.api }
+  if (resolved.problem === 'api_missing')
+    return {
+      error: errorResult(
+        'DATAVIEW_API_UNAVAILABLE',
+        `The installed Dataview plugin${resolved.version ? ` (version ${resolved.version})` : ''} does not offer ${resolved.missing.join(', ')}. Update the Dataview plugin.`,
+      ),
+    }
+  return { error: errorResult('INDEX_NOT_READY', 'The Dataview index is not ready yet. Try again in a few seconds.', true) }
 }
 
 async function toolQuery(ports: BridgePorts, args: unknown): Promise<ToolResult> {
@@ -95,7 +106,7 @@ async function toolQuery(ports: BridgePorts, args: unknown): Promise<ToolResult>
     if ('error' in checked) return checked.error
     origin = checked.path
   }
-  const ready = readyApi(ports)
+  const ready = readyApi(ports, 'query')
   if ('error' in ready) return ready.error
   const outcome = await runDql(ready.api, guarded.dql, origin)
   return outcome.ok ? okResult(outcome.text, outcome.evidence) : fromOutcome(outcome)
@@ -112,7 +123,7 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
   const checked = checkNote(ports, record.path, 'path')
   if ('error' in checked) return checked.error
   const path = checked.path
-  const ready = readyApi(ports)
+  const ready = readyApi(ports, 'render_note_blocks')
   if ('error' in ready) return ready.error
   let markdown: string
   try {
@@ -170,6 +181,8 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
   return okResult(text, [...evidence])
 }
 
+const HOST_MEMBERS = ['describeAssets', 'readAsset', 'toolAvailability']
+
 export function createBridgeRuntime(ports: BridgePorts, version: string): BridgeRuntime {
   let disposed = false
   const provider: Record<string, unknown> = {
@@ -197,7 +210,7 @@ export function createBridgeRuntime(ports: BridgePorts, version: string): Bridge
     },
     async dispose(): Promise<void> {
       disposed = true
-      for (const member of ['describeAssets', 'readAsset']) Reflect.deleteProperty(provider, member)
+      for (const member of HOST_MEMBERS) Reflect.deleteProperty(provider, member)
     },
   }
 
@@ -215,6 +228,13 @@ export function createBridgeRuntime(ports: BridgePorts, version: string): Bridge
         writable: true,
         configurable: true,
       })
+      // host-capabilities-v1 section 8: hide-only availability, read live and never part of the approval digest.
+      Object.defineProperty(provider, 'toolAvailability', {
+        value: () => buildToolAvailability(() => ports.dataview(), () => ports.locale()),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      })
       Object.defineProperty(provider, 'readAsset', {
         value: (request: unknown) => {
           if (disposed) throw new Error('Provider disposed')
@@ -225,7 +245,7 @@ export function createBridgeRuntime(ports: BridgePorts, version: string): Bridge
         configurable: true,
       })
     } else if (!supported && present) {
-      for (const member of ['describeAssets', 'readAsset']) Reflect.deleteProperty(provider, member)
+      for (const member of HOST_MEMBERS) Reflect.deleteProperty(provider, member)
     }
     return supported
   }
@@ -236,7 +256,7 @@ export function createBridgeRuntime(ports: BridgePorts, version: string): Bridge
     syncHostMembers,
     dispose() {
       disposed = true
-      for (const member of ['describeAssets', 'readAsset']) Reflect.deleteProperty(provider, member)
+      for (const member of HOST_MEMBERS) Reflect.deleteProperty(provider, member)
     },
   }
 }

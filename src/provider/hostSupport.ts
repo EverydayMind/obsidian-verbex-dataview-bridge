@@ -1,4 +1,4 @@
-import type { DataviewApiLike, DataviewStatus } from '../dql/dataviewTypes'
+import type { DataviewStatus } from '../dql/dataviewTypes'
 import { DATAVIEW_PLUGIN_ID, HOST_ADVERTISEMENT, HOST_CAPABILITIES_CONTRACT, VERBEX_PLUGIN_ID } from './protocol'
 
 export type HostSupport = 'supported' | 'not_found' | 'unknown'
@@ -41,7 +41,10 @@ export function verbexNeedsUpdate(app: unknown): boolean {
   return pluginEnabled(app, VERBEX_PLUGIN_ID) && hostSupport(app) !== 'supported'
 }
 
-/** Reads the Dataview plugin state through the plugin registry. Never throws. */
+/**
+ * Reads the Dataview plugin state through the plugin registry. Never throws. Whether the API has the members a tool
+ * needs is decided per tool by resolveDataview (capabilities.ts), not here.
+ */
 export function dataviewStatus(app: unknown): DataviewStatus {
   try {
     const registry = registryOf(app)
@@ -50,10 +53,10 @@ export function dataviewStatus(app: unknown): DataviewStatus {
       | { api?: unknown; index?: { initialized?: unknown }; manifest?: { version?: unknown } }
       | undefined
     const version = typeof plugin?.manifest?.version === 'string' ? plugin.manifest.version : undefined
-    const api = plugin?.api as (DataviewApiLike & { index?: { initialized?: unknown } }) | undefined
-    if (!plugin || !api || typeof api.query !== 'function') return { state: 'not_ready', version }
+    const api = plugin?.api as (Record<string, unknown> & { index?: { initialized?: unknown } }) | undefined
+    if (!plugin || !api || typeof api !== 'object') return { state: 'not_ready', version }
     const initialized = plugin.index?.initialized ?? api.index?.initialized
-    return initialized === true ? { state: 'ready', version, api } : { state: 'not_ready', version }
+    return initialized === true ? { state: 'ready', version, api } : { state: 'not_ready', version, api }
   } catch {
     return { state: 'missing' }
   }
