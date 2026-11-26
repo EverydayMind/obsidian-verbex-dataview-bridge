@@ -3,3 +3,7 @@ dist/
 /main.js
 coverage/
 *.log
+
+# Internal agent documents (not published)
+AGENTS.md
+CLAUDE.md
