@@ -35,7 +35,7 @@ export function hasWithoutId(dql: string): boolean {
 export function normalizeNotePath(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined
   const value = raw.trim().replace(/\\/g, '/').replace(/^\/+/, '')
-  if (!value || value.length > 1024 || /[\u0000-\u001f]/.test(value)) return undefined
+  if (!value || value.length > 1024 || Array.from(value).some((char) => char.charCodeAt(0) < 32)) return undefined
   if (value.split('/').some((part) => part === '..' || part === '.' || part === '')) return undefined
   if (!/\.md$/i.test(value)) return undefined
   return value

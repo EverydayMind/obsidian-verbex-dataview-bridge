@@ -2,7 +2,6 @@ import { MAX_EVIDENCE_PATHS } from '../provider/protocol'
 import {
   DataviewApiLike,
   DvCalendarResult,
-  DvLink,
   DvListResult,
   DvQueryResult,
   DvTableResult,
@@ -221,7 +220,7 @@ function pruneTasks(
       if (inner.kept || !group.rows.length) out.push({ key: group.key, rows: inner.values })
       if (inner.cut) {
         // Later groups are dropped as well, but still counted so the facts stay honest.
-        const index = (values as unknown[]).indexOf(group)
+        const index = values.indexOf(group)
         for (const rest of (values as Array<{ rows: unknown[] }>).slice(index + 1)) total += countItems(rest.rows)
         break
       }
@@ -270,7 +269,7 @@ function calendar(origin: string | undefined, result: DvCalendarResult, limit: n
   const lines: string[] = []
   let evidenceCut = false
   for (const entry of result.values) {
-    const path = linkPath(entry.link as DvLink)
+    const path = linkPath(entry.link)
     if (!path) return unreadable()
     if (!evidence.addAll([path])) {
       evidenceCut = true

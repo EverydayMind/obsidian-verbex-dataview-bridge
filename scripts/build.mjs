@@ -26,5 +26,7 @@ await esbuild.build({
   logLevel: 'silent',
 })
 await copyFile(path.join(rootDir, 'manifest.json'), path.join(distDir, 'manifest.json'))
+// Release assets (and the review bot's rebuild comparison) expect main.js at the repository root; it is git-ignored.
+await copyFile(path.join(distDir, 'main.js'), path.join(rootDir, 'main.js'))
 const size = (await stat(path.join(distDir, 'main.js'))).size
 console.log(`Build succeeded: dist/main.js (${size} bytes, not minified)`)

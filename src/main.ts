@@ -13,11 +13,7 @@ export function obsidianLocale(): 'ko' | 'en' {
   try {
     return pickLocale(getLanguage())
   } catch {
-    try {
-      return pickLocale(window.localStorage.getItem('language'))
-    } catch {
-      return 'en'
-    }
+    return 'en'
   }
 }
 
@@ -36,7 +32,7 @@ export default class VerbexDataviewBridge extends Plugin {
         locale: obsidianLocale,
         noteExists: (path) => {
           const file = app.vault.getAbstractFileByPath(path)
-          return !!file && 'extension' in file && (file as TFile).extension.toLowerCase() === 'md'
+          return file instanceof TFile && file.extension.toLowerCase() === 'md'
         },
         readNote: async (path) => {
           const file = app.vault.getAbstractFileByPath(path)

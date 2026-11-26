@@ -21,7 +21,7 @@ type Token =
 const CLAUSE_WORDS = new Set(['where', 'sort', 'group', 'flatten', 'limit'])
 const WORD_START = /[\p{L}_]/u
 const WORD_PART = /[\p{L}\p{N}_]/u
-const TAG_PART = /[\p{L}\p{N}_/\-]/u
+const TAG_PART = /[\p{L}\p{N}_/-]/u
 
 /** Splits the query into tokens; returns undefined when a quote or link is unterminated. */
 function tokenize(dql: string): Token[] | undefined {

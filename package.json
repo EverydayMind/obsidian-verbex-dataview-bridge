@@ -10,13 +10,30 @@
     "build": "node scripts/build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run test",
-    "skills:check": "echo run in obsidian-verbex: npx tsx scripts/plugin-skills.ts check <this repository>"
+    "skills:check": "echo run in obsidian-verbex: npx tsx scripts/plugin-skills.ts check <this repository>",
+    "lint": "eslint src",
+    "lint:no-node-types": "node scripts/lint-no-node-types.mjs",
+    "release:check": "node scripts/check-release.mjs",
+    "build:repro": "node scripts/check-reproducible-build.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.13.0",
     "esbuild": "^0.25.0",
-    "obsidian": "^1.8.7",
+    "eslint": "9.39.5",
+    "eslint-plugin-obsidianmd": "0.4.2",
+    "obsidian": "1.13.0",
     "typescript": "^5.7.3",
+    "typescript-eslint": "8.71.0",
     "vitest": "^3.0.5"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "author": "everydaymind",
+  "overrides": {
+    "moment": "2.31.0",
+    "eslint-plugin-obsidianmd": {
+      "obsidian": "$obsidian"
+    }
   }
 }
