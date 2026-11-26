@@ -1,0 +1,25 @@
+{
+  "protocol": "agentinterop",
+  "extension": "dev.agentinterop/hostCapabilities",
+  "contractVersion": "host-capabilities-v1-2026-11-26",
+  "source": "obsidian-verbex/contracts/agentinterop/host-capabilities-v1 (copies elsewhere must match these hashes)",
+  "digestAlgorithm": "SHA-256 of UTF-8 text with CRLF normalized to LF (manifest excluded)",
+  "files": [
+    {
+      "path": "README.md",
+      "sha256": "a833789a8f9f1af2d4681e0780877b3e70ea2d2a498f13e05ba271bedb07e4bc"
+    },
+    {
+      "path": "assets.schema.json",
+      "sha256": "9b66678f43efd99a75a9796b223eb36efac3a626cd04aac0ebd243f002e327cd"
+    },
+    {
+      "path": "fixtures.json",
+      "sha256": "7e7a401e46f1c58196b542d8469c31d51ec91c7fe83eb7c350cc5b439ab49dee"
+    },
+    {
+      "path": "protocol.ts",
+      "sha256": "f62006e3d470b4104050ff1839b2db56aa36833c16e8bb45afb238eae24c9ae6"
+    }
+  ]
+}

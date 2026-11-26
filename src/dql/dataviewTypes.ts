@@ -1,0 +1,54 @@
+/**
+ * Minimal local types for the Dataview 0.5.68 plugin API (src/api/plugin-api.ts of
+ * blacksmithgu/obsidian-dataview, confirmed against the shipped 0.5.68 bundle). The published
+ * `obsidian-dataview` typings import repository-relative modules that do not resolve outside the
+ * Dataview source tree, so only the members this bridge uses are declared here.
+ */
+
+/** query/engine.ts IdentifierMeaning: what a row id stands for. */
+export type IdMeaning = { type: 'path' } | { type: 'group'; name: string; on: IdMeaning }
+
+/** data-model/value.ts Link (class instance in Dataview; only these fields are read). */
+export type DvLink = { path: string; type?: string; display?: string; subpath?: string; embed?: boolean }
+
+export type DvTableResult = { type: 'table'; headers: string[]; values: unknown[][]; idMeaning: IdMeaning }
+export type DvListResult = { type: 'list'; values: unknown[]; primaryMeaning: IdMeaning }
+/** `values` is a Grouping<SListItem>: a list of items, or a list of { key, rows } groups. */
+export type DvTaskResult = { type: 'task'; values: unknown[] }
+export type DvCalendarResult = {
+  type: 'calendar'
+  values: Array<{ date: unknown; link: DvLink; value?: unknown[] }>
+}
+export type DvQueryResult = DvTableResult | DvListResult | DvTaskResult | DvCalendarResult
+
+/** api/result.ts Result: Success has `value`, Failure has `error`. */
+export type DvResult = { successful: true; value: DvQueryResult } | { successful: false; error: string }
+
+export type DataviewApiLike = {
+  query(source: string, originFile?: string, settings?: { forceId?: boolean }): Promise<DvResult>
+  /** Returns a DataArray<string>; iterable. Throws on a parse error. */
+  pagePaths(query?: string, originFile?: string): Iterable<string>
+  markdownTable(headers: string[], values: unknown[][]): string
+  markdownList(values: unknown[]): string
+  markdownTaskList(values: unknown[]): string
+}
+
+export type DataviewStatus =
+  | { state: 'missing' }
+  | { state: 'not_ready'; version?: string }
+  | { state: 'ready'; version?: string; api: DataviewApiLike }
+
+/** Widgets.listPair (data-model/value.ts): LIST rows with an id keep { key, value }. */
+export function isListPair(value: unknown): value is { key: unknown; value: unknown } {
+  return !!value && typeof value === 'object' && (value as { $widget?: unknown }).$widget === 'dataview:list-pair'
+}
+
+/** A Dataview Link, recognised by shape so test doubles work: string path and a link `type`. */
+export function linkPath(value: unknown): string | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const link = value as { path?: unknown; type?: unknown; $widget?: unknown }
+  if (link.$widget !== undefined) return undefined
+  if (typeof link.path !== 'string' || !link.path) return undefined
+  if (link.type !== 'file' && link.type !== 'header' && link.type !== 'block') return undefined
+  return link.path
+}

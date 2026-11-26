@@ -1,0 +1,42 @@
+export const MAX_QUERY_CHARS = 8000
+
+export type GuardResult = { ok: true; dql: string } | { ok: false; message: string }
+
+const QUERY_TYPE = /^\s*(table|list|task|calendar)\b/i
+
+/** DQL only: no code fences, no DataviewJS, no inline JS, and the text must open with a query type. */
+export function guardQuery(raw: unknown): GuardResult {
+  if (typeof raw !== 'string') return { ok: false, message: 'query must be a string of DQL text.' }
+  if (!raw.trim()) return { ok: false, message: 'query is empty. Give a DQL query that starts with TABLE, LIST, TASK or CALENDAR.' }
+  if (raw.length > MAX_QUERY_CHARS)
+    return { ok: false, message: `query is ${raw.length} characters; the limit is ${MAX_QUERY_CHARS}.` }
+  if (raw.includes('```') || raw.includes('~~~'))
+    return { ok: false, message: 'query must be bare DQL text without a code fence. Remove the ``` or ~~~ lines.' }
+  if (/dataviewjs/i.test(raw) || raw.includes('$=') || /\bdv\s*\./.test(raw))
+    return { ok: false, message: 'Only DQL runs. DataviewJS and inline JS ($=) are never executed.' }
+  if (!QUERY_TYPE.test(raw))
+    return { ok: false, message: 'query must start with TABLE, LIST, TASK or CALENDAR (inline "= expression" queries are not run).' }
+  return { ok: true, dql: raw }
+}
+
+export type QueryType = 'table' | 'list' | 'task' | 'calendar'
+
+export function queryType(dql: string): QueryType | undefined {
+  const match = QUERY_TYPE.exec(dql)
+  return match ? (match[1].toLowerCase() as QueryType) : undefined
+}
+
+/** True when the header is `TABLE WITHOUT ID` or `LIST WITHOUT ID` (any case, any whitespace or newlines). */
+export function hasWithoutId(dql: string): boolean {
+  return /^\s*(?:table|list)\s+without\s+id\b/i.test(dql)
+}
+
+/** A vault path that points at a Markdown note, normalised the way Obsidian writes it. */
+export function normalizeNotePath(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const value = raw.trim().replace(/\\/g, '/').replace(/^\/+/, '')
+  if (!value || value.length > 1024 || /[\u0000-\u001f]/.test(value)) return undefined
+  if (value.split('/').some((part) => part === '..' || part === '.' || part === '')) return undefined
+  if (!/\.md$/i.test(value)) return undefined
+  return value
+}

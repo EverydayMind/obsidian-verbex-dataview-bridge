@@ -1,0 +1,4 @@
+# Contract copies are compared by hash with LF-normalized text; keep them byte-for-byte.
+/contracts/** -text
+agent-skills/** text eol=lf
+src/provider/agent-assets.generated.json text eol=lf

@@ -1,0 +1,22 @@
+{
+  "name": "verbex-dataview-bridge",
+  "version": "0.1.0",
+  "description": "Read-only Dataview (DQL) query provider for the Verbex AI agent (agentinterop v1)",
+  "private": true,
+  "type": "module",
+  "main": "main.js",
+  "license": "MIT",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run test",
+    "skills:check": "echo run in obsidian-verbex: npx tsx scripts/plugin-skills.ts check <this repository>"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "esbuild": "^0.25.0",
+    "obsidian": "^1.8.7",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}
