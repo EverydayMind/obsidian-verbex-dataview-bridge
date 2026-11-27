@@ -11,6 +11,7 @@ const DQL_API = ['query', 'pagePaths', 'markdownTable', 'markdownList', 'markdow
 export const REQUIRED_API: Record<ToolName, readonly string[]> = {
   query: DQL_API,
   render_note_blocks: DQL_API,
+  fields: ['pagePaths', 'page', 'value.typeOf'],
 }
 
 export type Resolved =
@@ -24,7 +25,7 @@ export function resolveDataview(status: DataviewStatus, tool: ToolName): Resolve
   if (status.state === 'missing') return { ok: false, problem: 'disabled' }
   const api = status.api
   if (!api || typeof api !== 'object') return { ok: false, problem: 'indexing', version: status.version }
-  const missing = REQUIRED_API[tool].filter((member) => typeof (api as Record<string, unknown>)[member] !== 'function')
+  const missing = REQUIRED_API[tool].filter((member) => typeof member.split('.').reduce<unknown>((value, key) => value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined, api) !== 'function')
   if (missing.length) return { ok: false, problem: 'api_missing', version: status.version, missing: [...missing] }
   if (status.state !== 'ready') return { ok: false, problem: 'indexing', version: status.version }
   return { ok: true, api: api as DataviewApiLike }

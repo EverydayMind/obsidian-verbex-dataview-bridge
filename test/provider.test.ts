@@ -26,7 +26,7 @@ describe('describe()', () => {
   })
   it('with it: two read tools with the agreed _meta', async () => {
     const descriptor = await setup().describe()
-    expect(descriptor.tools.map((tool: any) => tool.name)).toEqual(['query', 'render_note_blocks'])
+    expect(descriptor.tools.map((tool: any) => tool.name)).toEqual(['fields', 'query', 'render_note_blocks'])
     for (const tool of descriptor.tools) {
       expect(tool._meta).toEqual({
         'dev.agentinterop/effect': 'read',
@@ -43,8 +43,8 @@ describe('describe()', () => {
       expect(tool.description).toMatch(/not traced/)
       expect(tool.inputSchema.additionalProperties).toBe(false)
     }
-    expect(descriptor.tools[0].inputSchema.required).toEqual(['query'])
-    expect(descriptor.tools[1].inputSchema.required).toEqual(['path'])
+    expect(descriptor.tools[1].inputSchema.required).toEqual(['query'])
+    expect(descriptor.tools[2].inputSchema.required).toEqual(['path'])
     expect(TOOL_MAX_RESULT_CHARS).toBeLessThanOrEqual(40_000)
   })
   it('does not depend on Dataview: identical descriptor with Dataview missing, loading or ready', async () => {
@@ -62,7 +62,7 @@ describe('describe()', () => {
     const p = runtime.provider
     expect((await (p.describe as () => Promise<any>)()).tools).toEqual([])
     host = true
-    expect((await (p.describe as () => Promise<any>)()).tools).toHaveLength(2)
+    expect((await (p.describe as () => Promise<any>)()).tools).toHaveLength(3)
     expect(typeof Object.getOwnPropertyDescriptor(p, 'describeAssets')?.value).toBe('function')
     host = false
     expect((await (p.describe as () => Promise<any>)()).tools).toEqual([])
@@ -129,7 +129,7 @@ describe('callTool query', () => {
     const grouped = fakeApi({ type: 'table', headers: ['k', 'n'], values: [['x', 1]], idMeaning: { type: 'group', name: 'k', on: { type: 'path' } } } as never, Array.from({ length: 300 }, (_, i) => `N/${i}.md`))
     const result = await setup({ api: grouped }).call('query', { query: 'TABLE n FROM "N" GROUP BY k' })
     expect(errorOf(result)).toEqual({ code: 'SOURCE_LIMIT', retryable: false })
-    expect(texts(result)).toBe('This grouped query reads 300 notes; narrow FROM to at most 256 notes.')
+    expect(texts(result)).toContain('more than 150 notes')
     expect(evidenceOf(result)).toEqual([])
   })
   it('unknown tool, host missing, cancelled, disposed', async () => {
@@ -200,9 +200,9 @@ describe('callTool render_note_blocks', () => {
     })
     const result = await setup({ api, notes: { 'N.md': note } }).call('render_note_blocks', { path: 'N.md' })
     const text = texts(result)
-    expect(text).toContain('Not shown: adding this block would exceed the 256-source-note limit')
-    expect(text).toContain('1 further block was not run')
-    expect(evidenceOf(result)).toHaveLength(201)
+    expect(text).toContain('Not shown: adding this block would exceed the 150-source-note limit')
+    expect(text).toContain('2 further blocks were not run')
+    expect(evidenceOf(result)).toHaveLength(101)
     expect(evidenceOf(result)[0]).toBe('N.md')
   })
   it('validates the path and Dataview state', async () => {
@@ -219,3 +219,4 @@ describe('callTool render_note_blocks', () => {
     expect(evidenceOf(result)).toEqual(['N.md', 'T/1.md'])
   })
 })
+

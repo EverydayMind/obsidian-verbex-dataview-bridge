@@ -18,7 +18,8 @@ export const META_ERROR = 'dev.agentinterop/error'
 export const META_EVIDENCE_PATHS = 'dev.agentinterop/evidencePaths'
 
 /** The host rejects results with more evidence paths than this (resultReader.ts). */
-export const MAX_EVIDENCE_PATHS = 256
+export const HOST_MAX_EVIDENCE_PATHS = 256
+export const MAX_EVIDENCE_PATHS = 150
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
 export type JsonObject = { [key: string]: Json }
@@ -32,5 +33,5 @@ export type ToolResult = {
 /** The part of the host invocation context this provider reads. */
 export type InvocationContext = { signal?: AbortSignal }
 
-export const TOOL_NAMES = ['query', 'render_note_blocks'] as const
+export const TOOL_NAMES = ['query', 'render_note_blocks', 'fields'] as const
 export type ToolName = (typeof TOOL_NAMES)[number]

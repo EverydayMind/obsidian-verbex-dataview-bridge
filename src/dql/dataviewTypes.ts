@@ -28,9 +28,13 @@ export type DataviewApiLike = {
   query(source: string, originFile?: string, settings?: { forceId?: boolean }): Promise<DvResult>
   /** Returns a DataArray<string>; iterable. Throws on a parse error. */
   pagePaths(query?: string, originFile?: string): Iterable<string>
-  markdownTable(headers: string[], values: unknown[][]): string
-  markdownList(values: unknown[]): string
-  markdownTaskList(values: unknown[]): string
+  page?(path: string, originFile?: string): unknown
+  value?: { typeOf(value: unknown): string }
+  isDataArray?(value: unknown): boolean
+  widget?: { listPair(key: unknown, value: unknown): unknown }
+  markdownTable(headers: string[], values: unknown[][], settings?: Record<string, unknown>): string
+  markdownList(values: unknown[], settings?: Record<string, unknown>): string
+  markdownTaskList(values: unknown[], settings?: Record<string, unknown>): string
 }
 
 export type DataviewStatus =

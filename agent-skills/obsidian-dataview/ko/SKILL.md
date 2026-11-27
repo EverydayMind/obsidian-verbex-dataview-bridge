@@ -4,6 +4,7 @@ description: Dataview 쿼리(DQL) 작성을 돕고, Verbex Dataview Bridge로 �
 trigger_keywords: [dataview, dql, 데이터뷰, 데이터뷰 쿼리, 인라인 필드]
 applies_to: [markdown]
 preferred-tools:
+  - plg__verbex-dataview-bridge__fields
   - plg__verbex-dataview-bridge__query
   - plg__verbex-dataview-bridge__render_note_blocks
 required-plugins: [verbex-dataview-bridge, dataview]
@@ -17,10 +18,34 @@ Dataview는 Obsidian 볼트의 Markdown 파일을 데이터베이스처럼 조�
 
 ## 실행 방법 (Verbex Dataview Bridge)
 
-읽기 전용 도구 두 개가 DQL을 실제로 실행한다. 노트는 바꾸지 않는다.
+읽기 전용 도구 세 개가 색인을 확인하고 DQL을 실행한다. 노트는 바꾸지 않는다.
+
+- `fields`: 필드 이름·종류·흔한 값을 모를 때 조회한다. 선택 인자 `from`과 `origin`으로 범위를 지정한다.
 
 - `query`: DQL 한 개를 실행한다. 인자는 `query`(DQL 문장, 8,000자 이하, 코드 펜스 금지)와 선택 인자 `origin`(쿼리의 `this`가 가리킬 Markdown 노트의 볼트 경로)이다.
 - `render_note_blocks`: Markdown 노트 경로를 받아 그 노트의 `dataview` 펜스 블록(최대 20개)을 찾고, 그 노트를 `this`로 삼아 하나씩 실행해 블록별 시작 줄·DQL·결과를 돌려준다.
+
+## Workflow
+
+1. 필드 이름이나 값이 확실하지 않으면 `fields`를 호출한다.
+2. `query`로 실행하고 `this`를 쓰면 `origin`을 지정한다.
+3. 노트에 넣기 전에 그 노트를 `origin`으로 실행해 결과를 확인한다.
+4. 넣은 뒤 `render_note_blocks`로 다시 확인한다.
+5. 노트가 지금 보여 주는 것을 물으면 `render_note_blocks`를 쓴다. 파일 읽기는 쿼리 글만 보여 준다.
+6. 실행해 본 쿼리만 확인했다고 말하고 DQL을 DataviewJS라고 부르지 않는다.
+
+## Pitfalls
+
+- `count(...)` → `length(rows)`.
+- `sum(1)` → `length(rows)`.
+- GROUP BY 뒤 `sum(amount)` → `sum(rows.amount)`.
+- `SORT Count DESC` (AS 별칭) → `SORT length(rows) DESC`.
+- `SORT "Count"` → 식으로 정렬한다.
+- `WITHOUT ID length(rows) … GROUP BY status` → `WITHOUT ID key AS "Status", length(rows) … GROUP BY status`.
+- `contains(attendees, "Jane")` → `contains(attendees, [[Jane]])`.
+- 노트 날짜로 할 일 마감 거르기 → `TASK … WHERE due < date(2026-10-01)`.
+- `status = "in progress"` 값 짐작 → `fields`로 실제 값을 확인한다.
+- `FROM Projects` → `FROM "Projects"`.
 
 사실대로 말할 것:
 
@@ -33,8 +58,8 @@ Dataview는 Obsidian 볼트의 Markdown 파일을 데이터베이스처럼 조�
 결과의 모든 행은 출처 노트와 묶인다. 출처 노트 중 하나라도 AI 비공개이면 행 하나가 아니라 결과 전체를 Verbex가 거절한다.
 
 - `WITHOUT ID`를 써도 된다. 출처 노트는 그대로 추적한다.
-- `GROUP BY` 쿼리는 그룹 키가 노트를 가리키지 않으므로 `FROM`이 고르는 모든 노트를 읽은 것으로 본다. 256개를 넘게 읽거나 `FROM` 범위를 알 수 없으면 거절된다. `FROM`을 폴더·태그·링크로 좁혀 다시 시도한다.
-- 결과는 출처 노트 256개에서 잘린다(행은 순서대로 남기고 나머지는 버리며, 본문이 돌려준 행 수를 밝힌다).
+- 묶은 `TABLE`·`LIST`는 `FROM`이 고른 모든 노트를 읽고, 묶은 `TASK`는 항목 경로를 쓴다. TABLE·LIST는 150개 초과 또는 범위를 알 수 없으면 거절된다.
+- 결과는 출처 노트 150개에서 잘린다. 출처 노트는 Verbex의 한 턴 읽기 한도에 들어가므로 FROM을 좁히고 LIMIT을 쓴다.
 - 다른 노트에서 가져온 값(예: `author`가 다른 노트를 가리킬 때의 `author.name`)은 추적하지 않는다. 비공개가 중요하면 조회 대상 노트 자신의 필드를 쓰는 편이 안전하다.
 
 ## 쿼리 유형
@@ -70,12 +95,12 @@ LIMIT 개수
 ## WHERE (필터 조건)
 
 ```
-WHERE 상태 = "완료"
-WHERE 마감일 <= date(today)
-WHERE contains(tags, "중요")
+WHERE status = "done"
+WHERE due <= date(today)
+WHERE contains(tags, "important")
 WHERE file.name != "index"
 WHERE !done                  // false 또는 없음
-WHERE 진행률 > 50
+WHERE progress > 50
 ```
 
 ### 자주 쓰는 함수
@@ -96,32 +121,32 @@ WHERE 진행률 > 50
 ## SORT (정렬)
 
 ```
-SORT 마감일 ASC
+SORT due ASC
 SORT file.mtime DESC          // 최근 수정 순
-SORT 우선순위 DESC, 마감일 ASC   // 여러 정렬 키
+SORT priority DESC, due ASC   // 여러 정렬 키
 ```
 
 ## 예시
 
 ```dataview
-TABLE 상태, 마감일, 담당자
+TABLE status, due, owner
 FROM "Projects"
-WHERE 상태 != "완료"
-SORT 마감일 ASC
+WHERE status != "done"
+SORT due ASC
 LIMIT 20
 ```
 
 ```dataview
-TABLE 상태 AS "상태", (date(today) - 마감일).days AS "남은 일수"
+TABLE status AS "Status", (date(today) - due).days AS "Days left"
 FROM #project
-WHERE 마감일 >= date(today) - dur(7 days)
-SORT 마감일 ASC
+WHERE due >= date(today) - dur(7 days)
+SORT due ASC
 ```
 
 ```dataview
-LIST 상태
+LIST status
 FROM "Projects"
-WHERE contains(tags, "긴급")
+WHERE contains(tags, "urgent")
 ```
 
 ```dataview
@@ -131,9 +156,9 @@ WHERE !completed
 ```
 
 ```dataview
-CALENDAR 마감일
+CALENDAR due
 FROM "Projects"
-WHERE 마감일 != null
+WHERE due != null
 ```
 
 ## 인라인 필드
@@ -141,31 +166,42 @@ WHERE 마감일 != null
 Markdown 본문 어디에서나 `키:: 값` 형태로 선언한다.
 
 ```markdown
-상태:: 진행 중
-마감일:: 2026-06-30
-담당자:: 홍길동
+status:: in progress
+due:: 2026-06-30
+owner:: Jane Doe
 ```
 
 ## 쿼리 작성 지침
 
-- **FROM 범위를 좁게**: 볼트 전체 조회는 큰 볼트에서 느리고, `GROUP BY`와 함께 쓰면 256개 초과 시 거절된다. 폴더나 태그로 좁힌다.
+- **FROM 범위를 좁게**: 볼트 전체 조회는 큰 볼트에서 느리고, `GROUP BY`와 함께 쓰면 150개 초과 시 거절된다. 폴더나 태그로 좁힌다.
 - 결과가 많을 수 있으면 `LIMIT`를 쓴다.
 - **null 방어**: 속성이 없는 노트가 오류를 내면 `default(field, value)`로 막는다.
 - **묶음 결과**: 노트의 필드로 `GROUP BY`하고 `FROM`은 좁게 둔다.
 
+대상 노트를 origin으로 지정해 시험할 예:
+
+```
+LIST FROM "Projects" WHERE contains(attendees, this.file.link) SORT date DESC
+TASK FROM "Daily" WHERE !completed AND due < this.file.day
+TABLE status, owner FROM "Projects" WHERE contains(this.related, file.link)
+TABLE WITHOUT ID key AS "Status", length(rows) AS "Count" FROM "Projects" GROUP BY status SORT length(rows) DESC
+```
+
 ## 응답 형식
 
-사용자에게 남겨 둘 쿼리를 줄 때는 `<verbex_block>` 태그로 감싸고 위에 한 줄 설명을 단다. 기존 파일에 넣을 때는 `filename` 속성을 지정한다.
+현재 노트에 넣을 쿼리를 보일 때만 `<verbex_block filename="…" language="markdown">`을 쓴다. 채팅이 현재 노트로 그 자리에서 실행한다.
 
 <verbex_block filename="path/file.md" language="markdown">
 > 마감일 오름차순으로 미완료 프로젝트를 보여 줍니다.
 
 ```dataview
-TABLE 상태, 마감일, 담당자
+TABLE status, due, owner
 FROM "Projects"
-WHERE 상태 != "완료"
-SORT 마감일 ASC
+WHERE status != "done"
+SORT due ASC
 ```
 </verbex_block>
+
+다른 노트용 쿼리(`this`를 쓰는 템플릿 포함)는 `dataview` 블록 전체를 백틱 네 개의 `text` 펜스 안에 넣고 시험한 노트와 결과를 함께 적는다.
 
 제안한 쿼리, 사용자가 승인한 파일 변경, `query`·`render_note_blocks`가 실제로 돌려준 결과를 구분해서 말한다. 오류·거절·절단을 숨기지 않는다.

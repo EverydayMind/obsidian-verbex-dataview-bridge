@@ -1,0 +1,81 @@
+import { MAX_EVIDENCE_PATHS } from '../provider/protocol'
+import type { DataviewApiLike } from './dataviewTypes'
+import type { QueryOutcome } from './runQuery'
+
+const TASK_KEYS = new Set('symbol link section text tags line lineCount list outlinks path children task annotated position subtasks real header parent blockId status checked completed fullyCompleted'.split(' '))
+const quote = (value: unknown): string => `"${String(value).replace(/[\s\p{Cc}\p{Cf}]+/gu, ' ').trim().slice(0, 80).replace(/"/g, '\\"')}"`
+const fieldName = (value: string): string => value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ' ').slice(0, 60)
+const canonicalize = (value: string): string => (value.match(/\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*|[0-9\p{Letter}_-]+|\s+/gu) ?? []).map(part => /^\s/u.test(part) ? '-' : /^[0-9\p{Letter}_-]/u.test(part) ? part.toLocaleLowerCase() : part).join('')
+const typeName = (api: DataviewApiLike, value: unknown): string => api.value!.typeOf(value)
+const display = (value: unknown): string => {
+  if (value && typeof value === 'object') {
+    const v = value as { path?: string; toISODate?: () => string; toString?: () => string }
+    if (v.path) return `[[${v.path}]]`
+    if (typeof v.toISODate === 'function') return v.toISODate()
+  }
+  return String(value)
+}
+
+export function collectFields(api: DataviewApiLike, source: string, origin?: string): QueryOutcome {
+  let paths: string[]
+  try { paths = [...new Set(Array.from(api.pagePaths(source, origin ?? '')))] } catch {
+    return { ok: false, code: 'INVALID_ARGUMENT', retryable: false, message: 'FROM source could not be parsed.' }
+  }
+  const evidence = new Set(paths)
+  if (origin) evidence.add(origin)
+  if (evidence.size > MAX_EVIDENCE_PATHS) return { ok: false, code: 'SOURCE_LIMIT', retryable: false, message: `This source selects more than ${MAX_EVIDENCE_PATHS} notes (the limit). Narrow FROM to one folder, tag or link.` }
+  const success = (text: string): QueryOutcome => ({ ok: true, kind: 'list', text, evidence: [...evidence], rows: paths.length, shownRows: paths.length })
+  if (!paths.length) return success('FROM selects no notes.')
+  const pages: Record<string, unknown>[] = []
+  let unreadable = 0
+  let totalTasks = 0
+  let completed = 0
+  const taskFields = new Map<string, number>()
+  for (const path of paths) {
+    const page = api.page!(path, origin ?? '') as Record<string, unknown> | undefined
+    const file = page?.file as { path?: string; tasks?: Iterable<Record<string, unknown>> } | undefined
+    if (!page || file?.path !== path) { unreadable++; continue }
+    pages.push(page)
+    const seen = new Set<string>()
+    for (const task of file.tasks ?? []) {
+      const id = `${String(task.path)}:${String(task.line)}`
+      if (seen.has(id)) continue
+      seen.add(id); totalTasks++; if (task.completed === true) completed++
+      for (const [key, value] of Object.entries(task)) if (!TASK_KEYS.has(key) && value != null) taskFields.set(key, (taskFields.get(key) ?? 0) + 1)
+    }
+  }
+  const keys = new Set(pages.flatMap((page) => Object.keys(page).filter((key) => key !== 'file')))
+  const aliases = new Map<string, string[]>()
+  for (const key of [...keys]) {
+    const canonical = canonicalize(key)
+    if (canonical !== key && keys.has(canonical) && pages.every((page) => JSON.stringify(page[key]) === JSON.stringify(page[canonical]))) {
+      keys.delete(key); aliases.set(canonical, [...(aliases.get(canonical) ?? []), key])
+    }
+  }
+  const lines = [`Fields in ${paths.length} selected notes.`]
+  if (unreadable) lines.push(`${unreadable} notes could not be read from the index.`)
+  const sorted = [...keys].sort((a, b) => pages.filter(p => p[b] != null).length - pages.filter(p => p[a] != null).length || a.localeCompare(b))
+  const allTypes = new Set<string>()
+  for (const key of sorted.slice(0, 40)) {
+    const values = pages.map(p => p[key]).filter(v => v != null)
+    const types = new Set(values.map(v => typeName(api, v)))
+    for (const type of types) allTypes.add(type)
+    const samples: unknown[] = values.flatMap(v => Array.isArray(v) ? v as unknown[] : [v])
+    const counts = new Map<string, number>()
+    for (const value of samples) { const s = display(value); counts.set(s, (counts.get(s) ?? 0) + 1) }
+    const ranked = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    const numeric = values.filter((v): v is number => typeof v === 'number')
+    const dates = types.has('date') ? samples.map(display).sort() : []
+    const summary = numeric.length === values.length && numeric.length ? `${Math.min(...numeric)} ~ ${Math.max(...numeric)}` : dates.length ? `${quote(dates[0])} ~ ${quote(dates[dates.length - 1])}` : `${ranked.length > 30 ? `${ranked.length} distinct values, e.g. ` : ''}${ranked.slice(0, ranked.length > 30 ? 3 : 8).map(([v, n]) => `${quote(v)} (${n})`).join(', ')}`
+    const names = [...types].map(t => t === 'string' ? 'text' : t === 'array' ? `list (${[...new Set(samples.map(v => typeName(api, v)))].join(', ')})` : t).join(', ')
+    lines.push(`${fieldName(key)}${(aliases.get(key) ?? []).map(a => ` (${quote(fieldName(a))})`).join('')}: ${values.length} notes, ${pages.length - values.length} missing; ${names || 'no values'}; ${summary}`)
+  }
+  if (allTypes.has('link')) lines.push('Compare links with links, e.g. contains(attendees, [[Name]]) or this.file.link, not text.')
+  if (allTypes.has('array')) lines.push('Use contains() for lists.')
+  if (allTypes.has('date')) lines.push('Compare dates with date(2026-10-01).')
+  if ([...keys, ...[...aliases.values()].flat()].some(k => /\s/.test(k))) lines.push('For names with spaces use row["field name"].')
+  lines.push(`Tasks: ${totalTasks} total, ${completed} completed, ${totalTasks - completed} incomplete.`)
+  for (const [key, count] of taskFields) lines.push(`Task field ${fieldName(key)}: ${count} tasks with a value.`)
+  lines.push('Use TASK for tasks, due for deadlines, and completed for completion.')
+  return success(lines.join('\n').slice(0, 8000))
+}

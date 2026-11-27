@@ -1,6 +1,8 @@
 import type { DataviewApiLike, DataviewStatus } from '../dql/dataviewTypes'
 import { guardQuery, normalizeNotePath } from '../dql/guards'
 import { scanNote } from '../dql/noteBlocks'
+import { validFrom } from '../dql/fromScanner'
+import { collectFields } from '../dql/fields'
 import { QueryOutcome, RESULT_TEXT_CHARS, boundedMessage, runDql } from '../dql/runQuery'
 import { buildToolAvailability } from './availability'
 import { resolveDataview } from './capabilities'
@@ -10,6 +12,7 @@ import {
   InvocationContext,
   JsonObject,
   MAX_EVIDENCE_PATHS,
+  HOST_MAX_EVIDENCE_PATHS,
   META_ERROR,
   META_EVIDENCE_PATHS,
   TOOL_NAMES,
@@ -56,7 +59,7 @@ function errorResult(code: string, message: string, retryable = false): ToolResu
 
 function okResult(text: string, evidence: string[]): ToolResult {
   // Never drop a source silently: a result whose sources cannot all be reported is not returned.
-  if (evidence.length > MAX_EVIDENCE_PATHS)
+  if (evidence.length > MAX_EVIDENCE_PATHS || evidence.length > HOST_MAX_EVIDENCE_PATHS)
     return errorResult('SOURCE_LIMIT', `This result reads more than ${MAX_EVIDENCE_PATHS} notes and was not returned.`)
   return { content: [{ type: 'text', text }], _meta: { [META_EVIDENCE_PATHS]: evidence } }
 }
@@ -109,6 +112,22 @@ async function toolQuery(ports: BridgePorts, args: unknown): Promise<ToolResult>
   const ready = readyApi(ports, 'query')
   if ('error' in ready) return ready.error
   const outcome = await runDql(ready.api, guarded.dql, origin)
+  return outcome.ok ? okResult(outcome.text, outcome.evidence) : fromOutcome(outcome)
+}
+
+function toolFields(ports: BridgePorts, args: unknown): ToolResult {
+  const record = closedArgs(args, ['from', 'origin'], [])
+  if (typeof record === 'string') return errorResult('INVALID_ARGUMENT', record)
+  if (record.from !== undefined && (typeof record.from !== 'string' || record.from.length > 1000 || !validFrom(record.from))) return errorResult('INVALID_ARGUMENT', 'from must be a valid FROM source of at most 1000 characters.')
+  let origin: string | undefined
+  if (record.origin !== undefined) {
+    const checked = checkNote(ports, record.origin, 'origin')
+    if ('error' in checked) return checked.error
+    origin = checked.path
+  }
+  const ready = readyApi(ports, 'fields')
+  if ('error' in ready) return ready.error
+  const outcome = collectFields(ready.api, record.from ?? '', origin)
   return outcome.ok ? okResult(outcome.text, outcome.evidence) : fromOutcome(outcome)
 }
 
@@ -202,7 +221,7 @@ export function createBridgeRuntime(ports: BridgePorts, version: string): Bridge
         return errorResult('HOST_UNSUPPORTED', 'Verbex Dataview Bridge needs a newer Verbex.')
       try {
         const result =
-          (name as ToolName) === 'query' ? await toolQuery(ports, args) : await toolRenderNoteBlocks(ports, args)
+          (name as ToolName) === 'query' ? await toolQuery(ports, args) : name === 'fields' ? toolFields(ports, args) : await toolRenderNoteBlocks(ports, args)
         return ctx?.signal?.aborted ? errorResult('CANCELLED', 'The call was cancelled.') : result
       } catch (error) {
         return errorResult('INTERNAL', `Unexpected error: ${boundedMessage(error)}`)

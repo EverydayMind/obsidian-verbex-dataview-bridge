@@ -17,8 +17,8 @@ export const CODE_BLOCK_LANGUAGES = ['dataview']
 const READ_ONLY_NOTE =
   'Read-only: nothing is changed. DQL only; DataviewJS and inline JS are never executed. ' +
   'Every row is reported with its source note, and Verbex refuses the whole result if any source note is AI-private. ' +
-  'A GROUP BY query counts as reading every note its FROM selects (refused above 256 notes or when FROM cannot be determined). ' +
-  'Results are cut at 256 source notes. Values read through links from other notes (for example author.name) are not traced.'
+  'A TABLE or LIST with GROUP BY counts as reading every note its FROM selects (refused above 150 notes or when FROM cannot be determined). ' +
+  'Results are cut at 150 source notes. Values read through links from other notes (for example author.name) are not traced.'
 
 function tool(name: string, description: string, inputSchema: JsonObject, hostAdvertises: boolean): JsonObject {
   return {
@@ -38,10 +38,14 @@ function tool(name: string, description: string, inputSchema: JsonObject, hostAd
 
 export function buildTools(hostAdvertises: boolean): JsonObject[] {
   return [
+    tool('fields', `Lists the fields of the notes FROM selects (frontmatter and inline fields): how many notes have each field, the value type (text, number, date, link, list) and the most common values, plus task fields such as due. Call it before writing a query when field names or values are not certain. from is a FROM source such as "Projects" or #tag (omit for the whole vault); origin is the note used as this. ${READ_ONLY_NOTE}`, {
+      type: 'object', additionalProperties: false,
+      properties: { from: { type: 'string', maxLength: 1000, description: 'FROM source expression.' }, origin: { type: 'string', maxLength: 1024, description: 'Vault path of an existing Markdown note.' } },
+    }, hostAdvertises),
     tool(
       'query',
       `Runs one Dataview DQL query (TABLE, LIST, TASK or CALENDAR) over the vault index and returns the result as Markdown. ` +
-        `query is the bare DQL text (at most ${MAX_QUERY_CHARS} characters, no code fence). origin is the vault path of a Markdown note that this refers to. ${READ_ONLY_NOTE}`,
+        `query is the bare DQL text (at most ${MAX_QUERY_CHARS} characters, no code fence). origin is the vault path of a Markdown note that this refers to. ${READ_ONLY_NOTE} Dataview has no count(): after GROUP BY use length(rows). If field names or values are unknown, call fields first.`,
       {
         type: 'object',
         additionalProperties: false,
@@ -55,7 +59,7 @@ export function buildTools(hostAdvertises: boolean): JsonObject[] {
     ),
     tool(
       'render_note_blocks',
-      `Finds the dataview code blocks of one Markdown note (at most 20) and runs each as DQL with that note as this. ` +
+      `Use this to see what a note's dataview blocks show right now (reading the note file shows only the query text). Finds the dataview code blocks of one Markdown note (at most 20) and runs each as DQL with that note as this. ` +
         `Returns each block's start line, its DQL and its result or error. dataviewjs blocks and inline queries are listed as not executed. ${READ_ONLY_NOTE}`,
       {
         type: 'object',

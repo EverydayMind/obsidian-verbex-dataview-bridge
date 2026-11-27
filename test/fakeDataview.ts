@@ -33,6 +33,9 @@ export function fakeApi(
       api.pageCalls.push({ query, origin })
       return typeof pages === 'function' ? pages(query) : pages
     },
+    page(path) { return { file: { path, tasks: [] } } },
+    value: { typeOf(value) { return Array.isArray(value) ? 'array' : typeof value } },
+    widget: { listPair },
     markdownTable(headers, values) {
       api.tables.push({ headers, values })
       return [`| ${headers.join(' | ')} |`, `| ${headers.map(() => '---').join(' | ')} |`, ...values.map((row) => `| ${row.map(cell).join(' | ')} |`), ''].join('\n')

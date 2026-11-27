@@ -10,8 +10,10 @@ import {
   isListPair,
   linkPath,
 } from './dataviewTypes'
-import { scanFrom } from './fromScanner'
+import { hasGroupBy, scanFrom } from './fromScanner'
 import { hasWithoutId, queryType } from './guards'
+import { renderValue, RENDER_SETTINGS } from './values'
+import { resultNotes } from './resultNotes'
 
 /** Text bound for one query result (the tool's maxResultChars is larger so headers and notes fit). */
 export const RESULT_TEXT_CHARS = 20_000
@@ -86,7 +88,7 @@ function groupSuperset(
   if (unique.size > MAX_EVIDENCE_PATHS)
     return failure(
       'SOURCE_LIMIT',
-      `This grouped query reads ${unique.size} notes; narrow FROM to at most ${MAX_EVIDENCE_PATHS} notes.`,
+      `This grouped query reads more than ${MAX_EVIDENCE_PATHS} notes (the limit). Narrow FROM to one folder, tag or link. WHERE does not lower this count: a grouped query counts every note FROM selects.`,
     )
   return { ok: true, paths: [...unique] }
 }
@@ -106,10 +108,22 @@ function summary(kind: string, rows: number, shown: number, evidenceCut: boolean
   return textCut ? `${head} The text was truncated.` : head
 }
 
-function renderTable(api: DataviewApiLike, result: DvTableResult, dropId: boolean, rows: unknown[][]): string {
+function renderTable(api: DataviewApiLike, result: DvTableResult, dropId: boolean, rows: unknown[][]): string[] {
   const headers = dropId ? result.headers.slice(1) : result.headers
   const values = dropId ? rows.map((row) => row.slice(1)) : rows
-  return api.markdownTable(headers, values)
+  const rendered = values.map(row => api.markdownTable(headers, [row.map(v => renderValue(api, v))], RENDER_SETTINGS).trimEnd().split('\n'))
+  return [rendered[0].slice(0, 2).join('\n'), ...rendered.map(lines => lines.slice(2).join('\n'))]
+}
+
+function rowBody(parts: string[], limit: number, header: boolean): { body: string; shown: number; cut: boolean } {
+  const out: string[] = []
+  let shown = 0
+  for (let i = 0; i < parts.length; i++) {
+    const candidate = [...out, parts[i]].join('\n')
+    if (candidate.length > limit) return { body: out.join('\n'), shown, cut: true }
+    out.push(parts[i]); if (!header || i > 0) shown++
+  }
+  return { body: out.join('\n'), shown, cut: false }
 }
 
 function table(
@@ -123,7 +137,7 @@ function table(
   const evidence = new EvidenceSet(origin ? [origin] : [])
   let rows = result.values
   let evidenceCut = false
-  if (isGroupMeaning(result.idMeaning)) {
+  if (hasGroupBy(dql) || isGroupMeaning(result.idMeaning)) {
     const superset = groupSuperset(api, dql, origin)
     if (!superset.ok) return superset
     evidence.addAll(superset.paths)
@@ -141,7 +155,8 @@ function table(
     rows = rows.slice(0, keep)
   }
   if (!rows.length) return done('table', result.values.length, 0, evidence, 'No rows.', limit, evidenceCut)
-  return done('table', result.values.length, rows.length, evidence, renderTable(api, result, dropId, rows), limit, evidenceCut)
+  const rendered = rowBody(renderTable(api, result, dropId, rows), limit, true)
+  return done('table', result.values.length, rendered.shown, evidence, rendered.body, limit, evidenceCut, rendered.cut)
 }
 
 function list(
@@ -155,7 +170,7 @@ function list(
   const evidence = new EvidenceSet(origin ? [origin] : [])
   let rows = result.values
   let evidenceCut = false
-  if (isGroupMeaning(result.primaryMeaning)) {
+  if (hasGroupBy(dql) || isGroupMeaning(result.primaryMeaning)) {
     const superset = groupSuperset(api, dql, origin)
     if (!superset.ok) return superset
     evidence.addAll(superset.paths)
@@ -175,7 +190,8 @@ function list(
   // WITHOUT ID with a format expression: Dataview shows only the value of each { key: id, value } pair.
   const shown = dropId ? rows.map((row) => (isListPair(row) ? row.value : row)) : rows
   if (!rows.length) return done('list', result.values.length, 0, evidence, 'No rows.', limit, evidenceCut)
-  return done('list', result.values.length, rows.length, evidence, api.markdownList(shown), limit, evidenceCut)
+  const rendered = rowBody(shown.map(row => api.markdownList([renderValue(api, row)], RENDER_SETTINGS).trimEnd()), limit, false)
+  return done('list', result.values.length, rendered.shown, evidence, rendered.body, limit, evidenceCut, rendered.cut)
 }
 
 const isGroup = (entry: unknown): entry is { key: unknown; rows: unknown[] } =>
@@ -187,6 +203,11 @@ const isGroup = (entry: unknown): entry is { key: unknown; rows: unknown[] } =>
   Array.isArray((entry as { rows?: unknown }).rows)
 
 const isGrouping = (values: unknown[]): boolean => values.every(isGroup)
+
+function taskGroupValues(api: DataviewApiLike, values: unknown[]): unknown[] {
+  if (!values.length || !isGrouping(values)) return values
+  return (values as Array<{ key: unknown; rows: unknown[] }>).map(group => ({ key: renderValue(api, group.key), rows: taskGroupValues(api, group.rows) }))
+}
 
 /** Paths of one task item and its children. Returns undefined when an item has no path. */
 function itemPaths(item: unknown, into: string[]): boolean {
@@ -247,12 +268,27 @@ function countItems(rows: unknown[]): number {
     : rows.length
 }
 
-function task(api: DataviewApiLike, origin: string | undefined, result: DvTaskResult, limit: number): QueryOutcome {
+function task(api: DataviewApiLike, dql: string, origin: string | undefined, result: DvTaskResult, limit: number): QueryOutcome {
   const evidence = new EvidenceSet(origin ? [origin] : [])
   const pruned = pruneTasks(result.values, evidence)
   if (!pruned.ok) return unreadable()
   if (!pruned.kept) return done('task', pruned.total, 0, evidence, 'No rows.', limit, pruned.cut)
-  return done('task', pruned.total, pruned.kept, evidence, api.markdownTaskList(pruned.values), limit, pruned.cut)
+  if (hasGroupBy(dql) || isGrouping(pruned.values)) return done('task', pruned.total, pruned.kept, evidence, api.markdownTaskList(taskGroupValues(api, pruned.values), RENDER_SETTINGS), limit, pruned.cut)
+  const descendants = new Set<string>()
+  const visit = (item: unknown) => {
+    const rec = item as { children?: unknown[]; path?: string; line?: number }
+    for (const child of rec.children ?? []) { const c = child as { path?: string; line?: number }; descendants.add(`${c.path}:${c.line}`); visit(child) }
+  }
+  for (const item of pruned.values) visit(item)
+  let previous = ''
+  const parts: string[] = []
+  for (const item of pruned.values) {
+    const rec = item as { path: string; line?: number }
+    if (descendants.has(`${rec.path}:${rec.line}`)) continue
+    if (rec.path !== previous) { const name = rec.path.split('/').pop()?.replace(/\.md$/i, '') ?? rec.path; parts.push(`From [[${rec.path}|${name}]]:`); previous = rec.path }
+    parts.push(api.markdownTaskList([item], RENDER_SETTINGS).trimEnd())
+  }
+  return done('task', pruned.total, pruned.kept, evidence, parts.join('\n'), limit, pruned.cut)
 }
 
 function dateText(value: unknown): string {
@@ -289,10 +325,12 @@ function done(
   body: string,
   limit: number,
   evidenceCut: boolean,
+  rowCut = false,
 ): QuerySuccess {
   const clipped = clipText(body, limit)
-  const head = summary(kind, rows, shownRows, evidenceCut, clipped.clipped)
-  const text = clipped.text ? `${head}\n\n${clipped.text.trimEnd()}` : head
+  const head = summary(kind, rows, shownRows, evidenceCut, clipped.clipped || rowCut)
+  const note = rowCut ? `\nNote: The text shows the first ${shownRows} of ${rows} rows. Add LIMIT or narrow FROM/WHERE to see the rest.` : clipped.clipped ? '\nNote: The text was truncated.' : ''
+  const text = clipped.text ? `${head}${note}\n\n${clipped.text.trimEnd()}` : `${head}${note}`
   return { ok: true, kind, text, evidence: evidence.toArray(), rows, shownRows }
 }
 
@@ -315,21 +353,28 @@ export async function runDql(
   } catch (error) {
     return failure('QUERY_FAILED', `Dataview could not run the query: ${boundedMessage(error)}`)
   }
-  if (!response.successful) return failure('QUERY_FAILED', `Dataview rejected the query: ${boundedMessage(response.error)}`)
+  if (!response.successful) return failure('QUERY_FAILED', `Dataview rejected the query: ${boundedMessage(response.error)}${String(response.error).includes("Unrecognized function name 'count'") ? '\nNote: Dataview has no count(). After GROUP BY, count with length(rows).' : ''}`)
   const result = response.value
   try {
+    let outcome: QueryOutcome
     switch (result.type) {
       case 'table':
-        return table(api, dql, origin, result, dropId, limit)
+        outcome = table(api, dql, origin, result, dropId, limit); break
       case 'list':
-        return list(api, dql, origin, result, dropId, limit)
+        outcome = list(api, dql, origin, result, dropId, limit); break
       case 'task':
-        return task(api, origin, result, limit)
+        outcome = task(api, dql, origin, result, limit); break
       case 'calendar':
-        return calendar(origin, result, limit)
+        outcome = calendar(origin, result, limit); break
       default:
         return failure('QUERY_FAILED', 'Dataview returned a result type this bridge does not support.')
     }
+    if (outcome.ok) {
+      const displayed = result.type === 'table' ? { ...result, headers: dropId ? result.headers.slice(1) : result.headers, values: result.values.slice(0, outcome.shownRows).map(row => dropId ? row.slice(1) : row) } : result
+      const notes = resultNotes(dql, displayed, origin)
+      if (notes.length) outcome.text = outcome.text.replace('\n\n', `\n${notes.map(note => `Note: ${note}`).join('\n')}\n\n`)
+    }
+    return outcome
   } catch (error) {
     return failure('QUERY_FAILED', `Dataview could not render the result: ${boundedMessage(error)}`)
   }

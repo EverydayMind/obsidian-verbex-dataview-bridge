@@ -36,7 +36,7 @@ function wired(app: unknown, locale: 'ko' | 'en' = 'ko', host = true) {
   )
   const report = () => (runtime.provider.toolAvailability as () => any)()
   const call = (name: string) =>
-    (runtime.provider.callTool as (n: string, a: unknown) => Promise<any>)(name, name === 'query' ? { query: 'LIST' } : { path: 'N.md' })
+    (runtime.provider.callTool as (n: string, a: unknown) => Promise<any>)(name, name === 'query' ? { query: 'LIST' } : name === 'fields' ? {} : { path: 'N.md' })
   const describe = () => (runtime.provider.describe as () => Promise<any>)()
   return { runtime, report, call, describe }
 }
@@ -72,7 +72,6 @@ describe('reasons', () => {
     expect(report.version).toBe(1)
     expect(report.unavailable.map((entry: any) => entry.name)).toEqual([...TOOL_NAMES])
     for (const entry of report.unavailable) expect(entry.reason.length).toBeLessThanOrEqual(200)
-    expect(new Set(report.unavailable.map((entry: any) => entry.reason)).size).toBe(1)
     return report.unavailable[0].reason as string
   }
   it('Dataview off (disabled or not installed)', () => {
@@ -87,8 +86,8 @@ describe('reasons', () => {
   })
   for (const member of REQUIRED_API.query)
     it(`API member ${member} missing names it and the installed version`, () => {
-      expect(both(wired(registry(plugin(withoutMember(member)))).report())).toBe(`이 Dataview 판(0.6.0)에는 ${member} API가 없습니다`)
-      expect(both(wired(registry(plugin(withoutMember(member))), 'en').report())).toBe(`This Dataview version (0.6.0) has no ${member} API`)
+      expect(wired(registry(plugin(withoutMember(member)))).report().unavailable.find((e: any) => e.name === 'query').reason).toBe(`이 Dataview 판(0.6.0)에는 ${member} API가 없습니다`)
+      expect(wired(registry(plugin(withoutMember(member))), 'en').report().unavailable.find((e: any) => e.name === 'query').reason).toBe(`This Dataview version (0.6.0) has no ${member} API`)
     })
   it('a member that is not a function counts as missing, and missing API wins over still indexing', () => {
     const api = { ...fullApi(), pagePaths: 3 }
@@ -98,11 +97,11 @@ describe('reasons', () => {
     const api: Record<string, unknown> = { ...fullApi() }
     delete api.markdownList
     delete api.markdownTaskList
-    expect(both(wired(registry(plugin(api))).report())).toBe('이 Dataview 판(0.6.0)에는 markdownList, markdownTaskList API가 없습니다')
+    expect(wired(registry(plugin(api))).report().unavailable[0].reason).toBe('이 Dataview 판(0.6.0)에는 markdownList, markdownTaskList API가 없습니다')
   })
   it('the version is left out when unknown', () => {
     const p = { api: withoutMember('query'), index: { initialized: true } }
-    expect(both(wired(registry(p), 'en').report())).toBe('This Dataview version has no query API')
+    expect(wired(registry(p), 'en').report().unavailable[0].reason).toBe('This Dataview version has no query API')
   })
 })
 

@@ -46,14 +46,19 @@ describe('generated agent assets', () => {
   it('point at this plugin and drop the retired Verbex-internal syntax', () => {
     for (const skill of generated.assets.skills) {
       const fm = skill.frontmatter as Record<string, unknown>
-      expect(fm['preferred-tools']).toEqual(['plg__verbex-dataview-bridge__query', 'plg__verbex-dataview-bridge__render_note_blocks'])
+      expect(fm['preferred-tools']).toEqual([
+        'plg__verbex-dataview-bridge__fields',
+        'plg__verbex-dataview-bridge__query',
+        'plg__verbex-dataview-bridge__render_note_blocks',
+      ])
       expect(fm['required-plugins']).toEqual(['verbex-dataview-bridge', 'dataview'])
       expect(fm.tools).toBeUndefined()
       if (skill.locale === 'en') expect(JSON.stringify(fm)).not.toMatch(/[ㄱ-힣]/)
     }
     for (const body of Object.values(generated.bodies)) {
       expect(body).not.toMatch(/dataview_results|dataview_query|render_dataview|@dataview|\{\{/)
-      expect(body).toMatch(/256/)
+      expect(body).toMatch(/150/)
+      expect(body).not.toMatch(/256/)
       expect(body).toMatch(/WITHOUT ID/)
       expect(body).toMatch(/GROUP BY/)
     }

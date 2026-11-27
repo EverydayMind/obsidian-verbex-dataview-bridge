@@ -15,7 +15,7 @@ export type FromScan =
   | { kind: 'source'; source: string }
   | { kind: 'unsure'; reason: string }
 
-type Token =
+export type Token =
   | { type: 'str' | 'link' | 'tag' | 'word' | 'punct'; text: string; start: number; end: number; depth: number }
 
 const CLAUSE_WORDS = new Set(['where', 'sort', 'group', 'flatten', 'limit'])
@@ -24,12 +24,16 @@ const WORD_PART = /[\p{L}\p{N}_]/u
 const TAG_PART = /[\p{L}\p{N}_/-]/u
 
 /** Splits the query into tokens; returns undefined when a quote or link is unterminated. */
-function tokenize(dql: string): Token[] | undefined {
+export function tokenize(dql: string): Token[] | undefined {
   const tokens: Token[] = []
   let depth = 0
   let i = 0
   while (i < dql.length) {
     const ch = dql[i]
+    if (ch === '/' && dql[i + 1] === '/') {
+      while (i < dql.length && dql[i] !== '\n') i++
+      continue
+    }
     if (/\s/.test(ch)) {
       i++
       continue
@@ -52,7 +56,7 @@ function tokenize(dql: string): Token[] | undefined {
       tokens.push({ type: 'tag', text: dql.slice(start, i), start, end: i, depth })
     } else if (WORD_START.test(ch)) {
       i++
-      while (i < dql.length && WORD_PART.test(dql[i])) i++
+      while (i < dql.length && (WORD_PART.test(dql[i]) || (dql[i] === '-' && i + 1 < dql.length && WORD_PART.test(dql[i + 1])))) i++
       tokens.push({ type: 'word', text: dql.slice(start, i), start, end: i, depth })
     } else {
       i++
@@ -66,6 +70,17 @@ function tokenize(dql: string): Token[] | undefined {
     }
   }
   return depth === 0 ? tokens : undefined
+}
+
+export function hasGroupBy(dql: string): boolean {
+  const tokens = tokenize(dql) ?? []
+  return tokens.some((t, i) => t.depth === 0 && t.type === 'word' && t.text.toLowerCase() === 'group' && tokens[i - 1]?.text !== '.' && tokens[i + 1]?.depth === 0 && tokens[i + 1]?.text.toLowerCase() === 'by')
+}
+
+export function validFrom(source: string): boolean {
+  if (source.includes('//')) return false
+  const scan = scanFrom(`FROM ${source}`)
+  return scan.kind === 'source' && scan.source === source.trim()
 }
 
 export function scanFrom(dql: string): FromScan {
