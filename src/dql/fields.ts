@@ -23,7 +23,7 @@ export function collectFields(api: DataviewApiLike, source: string, origin?: str
   }
   const evidence = new Set(paths)
   if (origin) evidence.add(origin)
-  if (evidence.size > MAX_EVIDENCE_PATHS) return { ok: false, code: 'SOURCE_LIMIT', retryable: false, message: `This source selects more than ${MAX_EVIDENCE_PATHS} notes (the limit). Narrow FROM to one folder, tag or link.` }
+  if (evidence.size > MAX_EVIDENCE_PATHS) return { ok: false, code: 'SOURCE_LIMIT', retryable: false, message: `This source selects more than ${MAX_EVIDENCE_PATHS} notes (the limit). Narrow FROM to one folder, tag or link. Every result's source notes count toward how many notes Verbex reads in one turn, so querying folder after folder can use that up; ask for the part that matters.` }
   const success = (text: string): QueryOutcome => ({ ok: true, kind: 'list', text, evidence: [...evidence], rows: paths.length, shownRows: paths.length })
   if (!paths.length) return success('FROM selects no notes.')
   const pages: Record<string, unknown>[] = []

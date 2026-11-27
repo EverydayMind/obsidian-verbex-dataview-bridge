@@ -17,6 +17,10 @@ describe('0.2 source and fields', () => {
     const out = await runDql(api, 'TABLE owner GROUP BY owner FLATTEN rows AS owner', undefined)
     expect(out.ok && out.evidence).toEqual(['A.md', 'B.md'])
   })
+  it('explains the per-turn reading limit for an oversized grouped source', async () => {
+    const api = fakeApi({ type: 'table', headers: ['id'], values: [], idMeaning: { type: 'group', name: 'x', on: { type: 'path' } } }, Array.from({ length: 151 }, (_, i) => `${i}.md`))
+    expect(await runDql(api, 'TABLE x GROUP BY x', undefined)).toMatchObject({ ok: false, code: 'SOURCE_LIMIT', message: expect.stringContaining("Every result's source notes count toward how many notes Verbex reads in one turn") })
+  })
   it('validates fields and rejects the source limit before reading pages', async () => {
     const api = fakeApi({ type: 'list', values: [], primaryMeaning: { type: 'path' } }, Array.from({ length: 151 }, (_, i) => `${i}.md`))
     let reads = 0
@@ -25,6 +29,7 @@ describe('0.2 source and fields', () => {
     const call = runtime.provider.callTool as (name: string, args: unknown) => Promise<any>
     for (const from of ['csv("x")', '"x" // bad']) expect(errorOf(await call('fields', { from }))?.code).toBe('INVALID_ARGUMENT')
     expect(errorOf(await call('fields', {}))?.code).toBe('SOURCE_LIMIT')
+    expect(collectFields(api, '')).toMatchObject({ ok: false, message: expect.stringContaining("Every result's source notes count toward how many notes Verbex reads in one turn") })
     expect(reads).toBe(0)
   })
   it('reports fields with source paths and one-line quoted values', async () => {
@@ -77,9 +82,12 @@ describe('0.2 source and fields', () => {
   it('gives facts without confusing column aliases with fields or members', () => {
     const table = { type: 'table' as const, headers: ['Status'], values: [['open']], idMeaning: { type: 'path' as const } }
     for (const dql of ['TABLE status AS status SORT status', 'TABLE x AS "rank" FLATTEN y AS rank SORT rank', 'TABLE status SORT file.name', 'TABLE WITHOUT ID kind AS "종류", length(rows) GROUP BY kind']) {
-      expect(resultNotes(dql, table).join(' ')).not.toMatch(/refers to|hid the group key/)
+      expect(resultNotes(dql, table).join(' ')).not.toMatch(/does not sort by the column|hid the group key/)
     }
-    expect(resultNotes('TABLE length(rows) AS "rank" GROUP BY kind SORT rank', table).join(' ')).toContain('SORT refers to')
+    expect(resultNotes('TABLE length(rows) AS "rank" GROUP BY kind SORT rank', table).join(' ')).toContain('Write SORT length(rows) instead.')
+    expect(resultNotes('TABLE a AS "사람", length(rows) AS "횟수" FROM "M" FLATTEN attendees AS a GROUP BY a SORT 횟수 DESC', table).join(' ')).toContain('Write SORT length(rows) DESC instead.')
+    expect(resultNotes(`TABLE ${'x'.repeat(121)} AS rank SORT rank`, table).join(' ')).toContain("Write SORT <the column's expression> instead.")
+    expect(resultNotes('TABLE x AS rank WHERE rank > 1', table).join(' ')).toContain('Write the expression instead of rank.')
     expect(resultNotes('TABLE status SORT "rank"', table).join(' ')).toContain('constant text')
     expect(resultNotes('TABLE status WHERE this.status', table).join(' ')).toContain('no origin')
   })
@@ -132,7 +140,7 @@ describe('0.2 review regressions', () => {
     expect(resultNotes('TABLE x', { ...table, values: [] })[0]).toMatch(/^If you expected rows/)
     expect(resultNotes('TABLE x', table).join()).toContain('empty in all')
     expect(resultNotes('TABLE x GROUP BY kind', table).join()).toContain('rows.X')
-    expect(resultNotes('TABLE x AS rank SORT rank', table).join()).toContain('SORT refers')
+    expect(resultNotes('TABLE x AS rank SORT rank', table).join()).toContain('SORT rank does not sort by the column rank')
     expect(resultNotes('TABLE x SORT "rank"', table).join()).toContain('constant text')
     expect(resultNotes('TABLE WITHOUT ID length(rows) GROUP BY kind', table).join()).toContain('hid the group key')
     expect(resultNotes('TABLE WITHOUT ID 월, length(rows) FROM "M" GROUP BY dateformat(date, "yyyy-MM") AS 월', table).join()).not.toContain('hid the group key')

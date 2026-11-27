@@ -14,8 +14,14 @@ export function resultNotes(dql: string, result: DvQueryResult, origin?: string)
     })
     const tableEnd = tokens.findIndex(t => t.depth === 0 && t.type === 'word' && ['from', 'where', 'group', 'sort', 'flatten', 'limit'].includes(t.text.toLowerCase()))
     const end = tableEnd < 0 ? tokens.length : tableEnd
-    const aliases: Array<{ name: string; expression: string }> = []
-    for (let i = 0; i < end; i++) if (word(i, 'as') && tokens[i + 1]) aliases.push({ name: tokens[i + 1].text.replace(/^"|"$/g, ''), expression: tokens[i - 1]?.text ?? '' })
+    const aliases: Array<{ name: string; expression: string; original: string }> = []
+    for (let i = 0; i < end; i++) if (word(i, 'as') && tokens[i + 1]) {
+      let start = i - 1
+      while (start > 0 && !(tokens[start - 1].depth === 0 && tokens[start - 1].text === ',')) start--
+      if (word(start, 'table')) start += word(start + 1, 'without') && word(start + 2, 'id') ? 3 : 1
+      const original = start < i ? dql.slice(tokens[start].start, tokens[i].start).trim() : ''
+      aliases.push({ name: tokens[i + 1].text.replace(/^"|"$/g, ''), expression: tokens[i - 1]?.text ?? '', original: original.length <= 120 ? original : '' })
+    }
     const defined = new Set<string>()
     for (let i = end; i < tokens.length; i++) if (word(i, 'as') && tokens[i + 1]) defined.add(tokens[i + 1].text.replace(/^"|"$/g, '').toLowerCase())
     for (let i = 0; i < tokens.length; i++) if (word(i, 'group') && word(i + 1, 'by') && tokens[i + 2]?.type === 'word') defined.add(tokens[i + 2].text.toLowerCase())
@@ -26,7 +32,11 @@ export function resultNotes(dql: string, result: DvQueryResult, origin?: string)
         const t = tokens[j]
         if (t.depth === 0 && t.type === 'word' && ['sort', 'where', 'group', 'flatten', 'limit'].includes(t.text.toLowerCase())) break
         const alias = aliases.find(a => a.name.toLowerCase() === t.text.toLowerCase() && a.expression.toLowerCase() !== a.name.toLowerCase() && !defined.has(a.name.toLowerCase()))
-        if (alias && t.type === 'word' && tokens[j - 1]?.text !== '.' && tokens[j + 1]?.text !== '(') notes.push(`${clause} refers to "${alias.name}", which is also a column name defined with AS. Dataview runs SORT and WHERE before it builds the columns, so here "${alias.name}" is read as a field of the rows, not that column. To sort by the column, sort by its expression (for example length(rows)).`)
+        if (alias && t.type === 'word' && tokens[j - 1]?.text !== '.' && tokens[j + 1]?.text !== '(') {
+          const direction = tokens[j + 1]?.depth === 0 && /^(asc|desc)$/i.test(tokens[j + 1].text) ? ` ${tokens[j + 1].text}` : ''
+          const advice = clause === 'SORT' ? `Write SORT ${alias.original || "<the column's expression>"}${direction} instead.` : `Write the expression instead of ${alias.name}.`
+          notes.push(`${clause} ${alias.name} does not ${clause === 'SORT' ? 'sort' : 'filter'} by the column ${alias.name}: Dataview runs ${clause} before it builds the columns. ${advice}`)
+        }
       }
     }
     if (grouped && tokens.some((_, i) => word(i, 'without') && word(i + 1, 'id'))) {

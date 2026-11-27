@@ -28,6 +28,7 @@ Three read-only tools inspect the index and run DQL. They never change a note.
 ## Workflow
 
 1. Call `fields` if field names or values are uncertain.
+   Match the user's words to the values `fields` lists (for example "in progress" is the listed value that means in progress). Filter with `=` on that value; do not exclude one value with `!=` unless the user asked for everything except it.
 2. Run `query`, passing `origin` when using `this`.
 3. Before inserting a query, run it with the target note as `origin` and inspect the result.
 4. After insertion, check again with `render_note_blocks`.
@@ -46,6 +47,7 @@ Three read-only tools inspect the index and run DQL. They never change a note.
 - Filtering task deadlines by note date → `TASK … WHERE due < date(2026-10-01)`.
 - Guessing `status = "in progress"` → check actual values with `fields`.
 - `FROM Projects` → `FROM "Projects"`.
+- Counting across the whole vault folder by folder → each result's source notes count toward what Verbex reads in one turn; keep to the folders the user asked about.
 
 Rules to state honestly:
 

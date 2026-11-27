@@ -88,7 +88,7 @@ function groupSuperset(
   if (unique.size > MAX_EVIDENCE_PATHS)
     return failure(
       'SOURCE_LIMIT',
-      `This grouped query reads more than ${MAX_EVIDENCE_PATHS} notes (the limit). Narrow FROM to one folder, tag or link. WHERE does not lower this count: a grouped query counts every note FROM selects.`,
+      `This grouped query reads more than ${MAX_EVIDENCE_PATHS} notes (the limit). Narrow FROM to one folder, tag or link. WHERE does not lower this count: a grouped query counts every note FROM selects. Every result's source notes count toward how many notes Verbex reads in one turn, so querying folder after folder can use that up; ask for the part that matters.`,
     )
   return { ok: true, paths: [...unique] }
 }

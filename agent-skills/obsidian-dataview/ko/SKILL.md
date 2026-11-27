@@ -28,6 +28,7 @@ Dataview는 Obsidian 볼트의 Markdown 파일을 데이터베이스처럼 조�
 ## Workflow
 
 1. 필드 이름이나 값이 확실하지 않으면 `fields`를 호출한다.
+   사용자의 표현에 해당하는 값을 `fields` 목록에서 찾는다 (예: 진행 중을 뜻하는 목록의 값이 "in progress"). 그 값에 `=`로 필터링하고, 사용자가 특정 값만 제외한 전부를 요청하지 않았다면 `!=`로 한 값을 제외하지 않는다.
 2. `query`로 실행하고 `this`를 쓰면 `origin`을 지정한다.
 3. 노트에 넣기 전에 그 노트를 `origin`으로 실행해 결과를 확인한다.
 4. 넣은 뒤 `render_note_blocks`로 다시 확인한다.
@@ -46,6 +47,7 @@ Dataview는 Obsidian 볼트의 Markdown 파일을 데이터베이스처럼 조�
 - 노트 날짜로 할 일 마감 거르기 → `TASK … WHERE due < date(2026-10-01)`.
 - `status = "in progress"` 값 짐작 → `fields`로 실제 값을 확인한다.
 - `FROM Projects` → `FROM "Projects"`.
+- 볼트 전체를 폴더별로 세기 → 각 결과의 원본 노트는 Verbex가 한 턴에 읽는 노트에 포함되므로 사용자가 요청한 폴더로 범위를 제한한다.
 
 사실대로 말할 것:
 
