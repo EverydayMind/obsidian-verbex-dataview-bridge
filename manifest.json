@@ -1,7 +1,7 @@
 {
   "id": "verbex-dataview-bridge",
   "name": "Verbex Dataview Bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minAppVersion": "1.8.7",
   "description": "Lets the Verbex AI agent run read-only Dataview (DQL) queries and reports the source note of every row so private notes can be refused.",
   "author": "everydaymind",

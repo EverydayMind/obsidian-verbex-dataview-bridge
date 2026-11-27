@@ -1,6 +1,6 @@
 {
   "name": "verbex-dataview-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Read-only Dataview (DQL) query provider for the Verbex AI agent (agentinterop v1)",
   "private": true,
   "type": "module",
