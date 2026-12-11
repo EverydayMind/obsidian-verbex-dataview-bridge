@@ -7,7 +7,7 @@ It is a small provider for the agentinterop protocol (v1). It has no commands, n
 ## Requirements
 
 - **Verbex 0.2.0 or later** (the first Verbex release that hosts Bridges; it advertises `host-capabilities-v1`). Without it the Bridge offers no tools and shows one notice per session when an older Verbex is enabled: "Verbex Dataview Bridge needs a newer Verbex." **Verbex 0.2.1 or later is recommended**: it counts each source note once per chat turn (see Known limits).
-- **Dataview** 0.5.x (tested against 0.5.68), enabled, with its index built.
+- **Dataview** 0.5.x (tested against 0.5.68 and 0.5.70), enabled, with its index built.
 
 ## What it adds to Verbex
 
