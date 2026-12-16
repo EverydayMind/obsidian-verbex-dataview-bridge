@@ -1,7 +1,7 @@
 import type { DataviewApiLike, DataviewStatus } from '../dql/dataviewTypes'
 import { guardQuery, normalizeNotePath } from '../dql/guards'
 import { scanNote } from '../dql/noteBlocks'
-import { validFrom } from '../dql/fromScanner'
+import { scanFrom, validFrom } from '../dql/fromScanner'
 import { collectFields } from '../dql/fields'
 import { QueryOutcome, RESULT_TEXT_CHARS, boundedMessage, runDql } from '../dql/runQuery'
 import { buildToolAvailability } from './availability'
@@ -77,6 +77,14 @@ function closedArgs(args: unknown, allowed: string[], required: string[]): JsonO
 
 function checkNote(ports: BridgePorts, raw: unknown, label: string): { path: string } | { error: ToolResult } {
   const path = normalizeNotePath(raw)
+  if (!path && typeof raw === 'string' && !/\.md$/i.test(raw.trim())) {
+    const candidate = normalizeNotePath(`${raw.trim()}.md`)
+    if (candidate && candidate.length <= 256 && !candidate.split('/').some(part => part.startsWith('.')) && ports.noteExists(candidate)) {
+      const result = errorResult('INVALID_ARGUMENT', `${label} must be a Markdown note path. Existing path: ${JSON.stringify(candidate)}; call with ${label}: ${JSON.stringify(candidate)}.`)
+      result._meta![META_EVIDENCE_PATHS] = [candidate]
+      return { error: result }
+    }
+  }
   if (!path) return { error: errorResult('INVALID_ARGUMENT', `${label} must be the vault path of a Markdown (.md) note, for example "Projects/Plan.md".`) }
   if (!ports.noteExists(path)) return { error: errorResult('INVALID_ARGUMENT', `${label} "${path}" is not an existing Markdown note in the vault.`) }
   return { path }
@@ -120,7 +128,11 @@ async function toolQuery(ports: BridgePorts, args: unknown): Promise<ToolResult>
 function toolFields(ports: BridgePorts, args: unknown): ToolResult {
   const record = closedArgs(args, ['from', 'origin'], [])
   if (typeof record === 'string') return errorResult('INVALID_ARGUMENT', record)
-  if (record.from !== undefined && (typeof record.from !== 'string' || record.from.length > 1000 || !validFrom(record.from))) return errorResult('INVALID_ARGUMENT', 'from must be a valid FROM source of at most 1000 characters.')
+  if (record.from !== undefined && (typeof record.from !== 'string' || record.from.length > 1000 || !validFrom(record.from))) {
+    const scan = typeof record.from === 'string' ? scanFrom(`FROM ${record.from}`) : undefined
+    const reason = scan?.kind === 'unsure' ? ` ${scan.reason.slice(0, 128)}.` : ''
+    return errorResult('INVALID_ARGUMENT', `from must be a valid FROM source of at most 1000 characters.${reason} Supply the source alone, for example {"from":"#tag"}.`)
+  }
   let origin: string | undefined
   if (record.origin !== undefined) {
     const checked = checkNote(ports, record.origin, 'origin')
@@ -161,6 +173,8 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
   const overhead = 320
   const perBlock = Math.max(300, Math.floor((RESULT_TEXT_CHARS - overhead * (count + 1)) / Math.max(1, count)))
   let stopped = 0
+  let executed = 0
+  let shown = 0
   for (let index = 0; index < count; index++) {
     const block = scan.blocks[index]
     const head = `### Block ${index + 1} (line ${block.line})\nQuery: ${oneLine(block.dql, 200)}`
@@ -173,6 +187,7 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
       sections.push(`${head}\nNot run: ${guarded.message}`)
       continue
     }
+    executed++
     const outcome = await runDql(afterRead.api, guarded.dql, path, perBlock)
     const stillReady = readyApi(ports, 'render_note_blocks')
     if ('error' in stillReady) return stillReady.error
@@ -189,8 +204,10 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
     }
     for (const item of outcome.evidence) evidence.add(item)
     sections.push(`${head}\n${outcome.text}`)
+    shown++
   }
-  const lines = [`Note "${path}": ${count} dataview block${count === 1 ? '' : 's'} found.`]
+  const lines = [`Note "${path}": ${count + scan.extraBlocks} dataview block${count + scan.extraBlocks === 1 ? '' : 's'} found.`]
+  if (scan.extraBlocks || stopped || executed !== count || shown !== executed) lines.push(`${executed} blocks executed; ${shown} results shown.`)
   if (stopped > 1)
     lines.push(`${stopped - 1} further block${stopped - 1 === 1 ? ' was' : 's were'} not run because the ${MAX_EVIDENCE_PATHS}-source-note limit was reached.`)
   if (scan.extraBlocks) lines.push(`${scan.extraBlocks} further dataview block${scan.extraBlocks === 1 ? '' : 's'} not run (limit 20 per call).`)

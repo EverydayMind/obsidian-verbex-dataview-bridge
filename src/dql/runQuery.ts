@@ -80,8 +80,10 @@ function groupSuperset(
   let paths: string[]
   try {
     paths = Array.from(api.pagePaths(scan.kind === 'source' ? scan.source : '', origin ?? ''))
-  } catch {
-    return failure('SOURCE_UNKNOWN', 'Could not determine which notes this grouped query reads (the FROM source did not resolve).')
+  } catch (error) {
+    const source = scan.kind === 'source' ? JSON.stringify(scan.source.slice(0, 128)) + (scan.source.length > 128 ? ' (truncated)' : '') : '(whole vault)'
+    const kind = error instanceof Error ? error.name.slice(0, 64).replace(/[^a-zA-Z0-9_]/g, '') || 'Error' : 'non-Error exception'
+    return failure('SOURCE_UNKNOWN', `Could not determine which notes this grouped query reads: pagePaths failed (${kind}); FROM source: ${source}. Check the source syntax or remove GROUP BY.`)
   }
   const unique = new Set(paths.filter((path) => typeof path === 'string'))
   if (origin) unique.add(origin)
@@ -447,9 +449,9 @@ export async function runDql(
   try {
     response = await api.query(dql, origin ?? '', type === 'table' || type === 'list' ? { forceId: true } : undefined)
   } catch (error) {
-    return failure('QUERY_FAILED', `Dataview could not run the query: ${boundedMessage(error)}`)
+    return failure('QUERY_FAILED', `Dataview could not run the query: ${boundedMessage(error)}. Check the query and Dataview availability.`)
   }
-  if (!response.successful) return failure('QUERY_FAILED', `Dataview rejected the query: ${boundedMessage(response.error)}${String(response.error).includes("Unrecognized function name 'count'") ? '\nNote: Dataview has no count(). After GROUP BY, count with length(rows).' : ''}`)
+  if (!response.successful) return failure('QUERY_FAILED', `Dataview rejected the query: ${boundedMessage(response.error)}${String(response.error).includes("Unrecognized function name 'count'") ? '\nNote: Dataview has no count(). After GROUP BY, count with length(rows).' : '\nCheck DQL syntax and field names; call fields to inspect available fields.'}`)
   const result = response.value
   try {
     switch (result.type) {
@@ -465,7 +467,7 @@ export async function runDql(
         return failure('QUERY_FAILED', 'Dataview returned a result type this bridge does not support.')
     }
   } catch (error) {
-    return failure('QUERY_FAILED', `Dataview could not render the result: ${boundedMessage(error)}`)
+    return failure('QUERY_FAILED', `Dataview could not render the result: ${boundedMessage(error)}. Check the returned values and try a simpler query.`)
   }
 }
 
