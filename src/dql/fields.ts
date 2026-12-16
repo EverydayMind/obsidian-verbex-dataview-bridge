@@ -9,11 +9,21 @@ const canonicalize = (value: string): string => (value.match(/\p{Extended_Pictog
 const typeName = (api: DataviewApiLike, value: unknown): string => api.value!.typeOf(value)
 const display = (value: unknown): string => {
   if (value && typeof value === 'object') {
-    const v = value as { path?: string; toISODate?: () => string; toString?: () => string }
+    const v = value as { path?: string; toISODate?: () => string | null; toString?: () => string }
     if (v.path) return `[[${v.path}]]`
-    if (typeof v.toISODate === 'function') return v.toISODate()
+    if (typeof v.toISODate === 'function') {
+      const iso = v.toISODate()
+      if (iso) return iso
+    }
   }
   return String(value)
+}
+
+const formatRanked = (items: unknown[]): string => {
+  const counts = new Map<string, number>()
+  for (const value of items) { const s = display(value); counts.set(s, (counts.get(s) ?? 0) + 1) }
+  const ranked = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+  return `${ranked.length > 30 ? `${ranked.length} distinct values, e.g. ` : ''}${ranked.slice(0, ranked.length > 30 ? 3 : 8).map(([v, n]) => `${quote(v)} (${n})`).join(', ')}`
 }
 
 export function collectFields(api: DataviewApiLike, source: string, origin?: string): QueryOutcome {
@@ -61,12 +71,17 @@ export function collectFields(api: DataviewApiLike, source: string, origin?: str
     const types = new Set(values.map(v => typeName(api, v)))
     for (const type of types) allTypes.add(type)
     const samples: unknown[] = values.flatMap(v => Array.isArray(v) ? v as unknown[] : [v])
-    const counts = new Map<string, number>()
-    for (const value of samples) { const s = display(value); counts.set(s, (counts.get(s) ?? 0) + 1) }
-    const ranked = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     const numeric = values.filter((v): v is number => typeof v === 'number')
-    const dates = types.has('date') ? samples.map(display).sort() : []
-    const summary = numeric.length === values.length && numeric.length ? `${Math.min(...numeric)} ~ ${Math.max(...numeric)}` : dates.length ? `${quote(dates[0])} ~ ${quote(dates[dates.length - 1])}` : `${ranked.length > 30 ? `${ranked.length} distinct values, e.g. ` : ''}${ranked.slice(0, ranked.length > 30 ? 3 : 8).map(([v, n]) => `${quote(v)} (${n})`).join(', ')}`
+    const dateSamples = types.has('date') ? samples.filter(v => typeName(api, v) === 'date').map(display).sort() : []
+    const nonDateSamples = dateSamples.length ? samples.filter(v => typeName(api, v) !== 'date') : []
+    const summary =
+      numeric.length === values.length && numeric.length
+        ? `${Math.min(...numeric)} ~ ${Math.max(...numeric)}`
+        : dateSamples.length
+          ? nonDateSamples.length
+            ? `${quote(dateSamples[0])} ~ ${quote(dateSamples[dateSamples.length - 1])} (${dateSamples.length} date${dateSamples.length === 1 ? '' : 's'}); ${nonDateSamples.length} non-date: ${formatRanked(nonDateSamples)}`
+            : `${quote(dateSamples[0])} ~ ${quote(dateSamples[dateSamples.length - 1])}`
+          : formatRanked(samples)
     const names = [...types].map(t => t === 'string' ? 'text' : t === 'array' ? `list (${[...new Set(samples.map(v => typeName(api, v)))].join(', ')})` : t).join(', ')
     lines.push(`${fieldName(key)}${(aliases.get(key) ?? []).map(a => ` (${quote(fieldName(a))})`).join('')}: ${values.length} notes, ${pages.length - values.length} missing; ${names || 'no values'}; ${summary}`)
   }

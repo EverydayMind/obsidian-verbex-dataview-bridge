@@ -47,7 +47,11 @@ export class BridgeSettingTab extends PluginSettingTab {
     const version = status.state === 'missing' || !status.version ? '' : ` ${status.version}`
     new Setting(containerEl)
       .setName(t(T.dataview))
-      .setDesc(status.state === 'missing' ? t(T.dvOff) : `${status.state === 'ready' ? t(T.dvOn) : t(T.dvWait)}${version}`)
+      .setDesc(
+        status.state === 'missing'
+          ? t(T.dvOff)
+          : `${status.state === 'ready' || (status.state === 'not_ready' && status.missing?.length) ? t(T.dvOn) : t(T.dvWait)}${version}`,
+      )
     for (const tool of TOOL_NAMES) {
       const reason = unavailableReason(tool, status, locale)
       new Setting(containerEl).setName(tool).setDesc(reason ? `${t(T.toolNo)}${reason}` : t(T.toolOk))

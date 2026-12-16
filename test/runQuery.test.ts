@@ -117,6 +117,68 @@ describe('TABLE', () => {
     expect(out.ok && out.text.length).toBeLessThan(3400)
     expect(out.ok && out.text).toContain('truncated')
   })
+  it('keeps normal untruncated TABLE output unchanged', async () => {
+    const api = fakeApi(table([[link('A.md'), 'open'], [link('B.md'), 'done']]))
+    const out = await runDql(api, 'TABLE status FROM "x"', 'Origin.md')
+    expect(out.ok).toBe(true)
+    expect(out.ok && out.text).toBe(
+      [
+        'Dataview TABLE result: 2 rows.',
+        '',
+        '| File | Status |',
+        '| --- | --- |',
+        '| [[A.md]] | open |',
+        '| [[B.md]] | done |',
+      ].join('\n'),
+    )
+  })
+  it('checks column emptiness across all evidence-backed rows when text is truncated', async () => {
+    const rows = [
+      [link('N/0.md'), null, 'x'.repeat(80)],
+      [link('N/1.md'), null, 'x'.repeat(80)],
+      [link('Private/Hidden.md'), 'done', 'x'.repeat(80)],
+      [link('N/3.md'), 'done', 'x'.repeat(80)],
+    ]
+    const api = fakeApi(table(rows, path, ['File', 'Status', 'Pad']))
+    const out = await runDql(api, 'TABLE status, pad', undefined, 260)
+    expect(out).toMatchObject({ ok: true, rows: 4, shownRows: 2, evidence: ['N/0.md', 'N/1.md', 'Private/Hidden.md', 'N/3.md'] })
+    expect(out.ok && out.text).not.toContain('Column "Status" is empty')
+
+    const allEmpty = rows.map((row) => [row[0], null, row[2]])
+    const outEmpty = await runDql(fakeApi(table(allEmpty, path, ['File', 'Status', 'Pad'])), 'TABLE status, pad', undefined, 260)
+    expect(outEmpty).toMatchObject({ ok: true, rows: 4, shownRows: 2 })
+    expect(outEmpty.ok && outEmpty.text).toContain('Column "Status" is empty in all 4 rows.')
+  })
+  it('never inspects rows dropped by the 150-source-note limit when judging empty columns', async () => {
+    const rows = [
+      ...many(150).map((p) => [link(p), null]),
+      [link('Private/Secret.md'), 'secret-value'],
+    ]
+    const out = await runDql(fakeApi(table(rows)), 'TABLE status', undefined)
+    expect(out).toMatchObject({ ok: true, rows: 151, shownRows: 150 })
+    expect(out.ok && out.evidence).not.toContain('Private/Secret.md')
+    expect(out.ok && out.text).toContain('Column "Status" is empty in all 150 rows.')
+  })
+  it('judges empty columns on all grouped result rows when a grouped TABLE is text-truncated', async () => {
+    const rows = [
+      ['g1', null, 'x'.repeat(80)],
+      ['g2', 5, 'x'.repeat(80)],
+    ]
+    const api = fakeApi(table(rows, group('k'), ['k', 'val', 'pad']), ['P/a.md', 'P/b.md'])
+    const out = await runDql(api, 'TABLE val, pad FROM "P" GROUP BY k', undefined, 160)
+    expect(out).toMatchObject({ ok: true, rows: 2, shownRows: 1 })
+    expect(out.ok && out.text).not.toContain('Column "val" is empty')
+  })
+  it('keeps resultNotes when 0 rows fit and the rendered body is empty', async () => {
+    const rows = [[link('A.md'), null], [link('B.md'), null]]
+    const out = await runDql(fakeApi(table(rows)), 'TABLE status WHERE this.status', undefined, 5)
+    expect(out).toMatchObject({ ok: true, rows: 2, shownRows: 0 })
+    expect(out.ok && out.text).toContain('Dataview TABLE result: 2 rows, 0 shown. The text was truncated.')
+    expect(out.ok && out.text).toContain('Note: Column "Status" is empty in all 2 rows.')
+    expect(out.ok && out.text).toContain('Note: This query uses this or [[]], but no origin was given')
+    expect(out.ok && out.text).not.toContain('If you expected rows')
+    expect(out.ok && out.text).not.toContain('\n\n')
+  })
 })
 
 describe('LIST', () => {
@@ -150,6 +212,12 @@ describe('LIST', () => {
   })
   it('refuses an id that is not a link', async () => {
     expect(await runDql(fakeApi(list(['x'])), 'LIST', undefined)).toMatchObject({ ok: false, code: 'SOURCE_UNKNOWN' })
+  })
+  it('keeps resultNotes when 0 LIST rows fit and the body is empty', async () => {
+    const out = await runDql(fakeApi(list([listPair(link('A.md'), 'x'.repeat(100))])), 'LIST this.status', undefined, 10)
+    expect(out).toMatchObject({ ok: true, rows: 1, shownRows: 0 })
+    expect(out.ok && out.text).toContain('Note: This query uses this or [[]], but no origin was given')
+    expect(out.ok && out.text).not.toContain('\n\n')
   })
 })
 
@@ -193,6 +261,46 @@ describe('TASK', () => {
     expect(kept.map((g) => g.key)).toEqual(['g1'])
     expect(kept[0].rows).toHaveLength(150)
   })
+  it('counts only complete flat tasks when truncated mid-task and omits orphan file headers', async () => {
+    const items = [
+      item('A.md', 'short'),
+      item('B.md', 'x'.repeat(120)),
+      item('C.md', 'after'),
+    ]
+    const api = fakeApi(task(items))
+    const out = await runDql(api, 'TASK', undefined, 130)
+    expect(out).toMatchObject({ ok: true, rows: 3, shownRows: 1 })
+    expect(out.ok && out.text).toContain('Dataview TASK result: 3 rows, 1 shown. The text was truncated.')
+    expect(out.ok && out.text).toContain('From [[A.md|A]]:')
+    expect(out.ok && out.text).not.toContain('From [[B.md|B]]:')
+
+    // Even the first task exceeds the limit: 0 complete tasks shown, resultNotes still attached.
+    const outZero = await runDql(fakeApi(task([item('A.md', 'x'.repeat(120))])), 'TASK WHERE this.done', undefined, 40)
+    expect(outZero).toMatchObject({ ok: true, rows: 1, shownRows: 0 })
+    expect(outZero.ok && outZero.text).toContain('Dataview TASK result: 1 row, 0 shown. The text was truncated.')
+    expect(outZero.ok && outZero.text).toContain('Note: This query uses this or [[]], but no origin was given')
+    expect(outZero.ok && outZero.text).not.toContain('\n\n')
+  })
+  it('counts only complete grouped tasks on text truncation without dangling group headers', async () => {
+    const rows = [
+      { key: 'Alpha', rows: [item('A.md', 'first'), item('A.md', 'second')] },
+      { key: 'Beta', rows: [item('B.md', 'third-long-task-text'), item('B.md', 'fourth')] },
+    ]
+    const api = fakeApi(task(rows))
+    api.markdownTaskList = (values) =>
+      (values as Array<{ key: string; rows: Array<{ text: string }> }>)
+        .map((g) => `#### ${g.key}\n${g.rows.map((t) => `- [ ] ${t.text}`).join('\n')}`)
+        .join('\n') + '\n'
+    const out = await runDql(api, 'TASK GROUP BY group', undefined, 50)
+    expect(out).toMatchObject({ ok: true, rows: 4, shownRows: 2 })
+    expect(out.ok && out.text).toContain('Dataview TASK result: 4 rows, 2 shown. The text was truncated.')
+    expect(out.ok && out.text).toContain('#### Alpha')
+    expect(out.ok && out.text).not.toContain('#### Beta')
+
+    const outZero = await runDql(api, 'TASK GROUP BY group', undefined, 10)
+    expect(outZero).toMatchObject({ ok: true, rows: 4, shownRows: 0 })
+    expect(outZero.ok && outZero.text).toContain('Dataview TASK result: 4 rows, 0 shown. The text was truncated.')
+  })
 })
 
 describe('CALENDAR', () => {
@@ -209,5 +317,23 @@ describe('CALENDAR', () => {
     const rows = many(260).map((p) => ({ date: date('2026-01-01'), link: link(p) }))
     expect(await runDql(fakeApi(calendar(rows)), 'CALENDAR d', undefined)).toMatchObject({ ok: true, shownRows: 150 })
     expect(await runDql(fakeApi(calendar([{ date: date('x'), link: {} }])), 'CALENDAR d', undefined)).toMatchObject({ ok: false })
+  })
+  it('counts only complete CALENDAR entries when text-truncated', async () => {
+    const rows = [
+      { date: date('2026-01-01'), link: link('A.md') },
+      { date: date('2026-01-02'), link: link('B.md') },
+      { date: date('2026-01-03'), link: link('Very/Long/Path/C.md') },
+    ]
+    const out = await runDql(fakeApi(calendar(rows)), 'CALENDAR due', undefined, 55)
+    expect(out).toMatchObject({ ok: true, rows: 3, shownRows: 2 })
+    expect(out.ok && out.text).toContain('Dataview CALENDAR result: 3 rows, 2 shown. The text was truncated.')
+    expect(out.ok && out.text).toContain('- 2026-01-02: [[B.md]]')
+    expect(out.ok && out.text).not.toContain('Very/Long/Path/C.md')
+
+    const outZero = await runDql(fakeApi(calendar(rows)), 'CALENDAR due WHERE this.due', undefined, 10)
+    expect(outZero).toMatchObject({ ok: true, rows: 3, shownRows: 0 })
+    expect(outZero.ok && outZero.text).toContain('Dataview CALENDAR result: 3 rows, 0 shown. The text was truncated.')
+    expect(outZero.ok && outZero.text).toContain('Note: This query uses this or [[]], but no origin was given')
+    expect(outZero.ok && outZero.text).not.toContain('\n\n')
   })
 })

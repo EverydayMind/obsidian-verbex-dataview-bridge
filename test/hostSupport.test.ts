@@ -63,6 +63,30 @@ describe('dataviewStatus', () => {
     const hostile = { plugins: { get enabledPlugins(): never { throw new Error('x') } } }
     expect(dataviewStatus(hostile)).toEqual({ state: 'missing' })
   })
+  it('reports an API-unavailable state with member name when a getter throws after enabledPlugins check', () => {
+    const throwingApi = dataview({ index: { initialized: true } })
+    Object.defineProperty(throwingApi, 'api', { get: () => { throw new Error('boom') } })
+    expect(dataviewStatus(app({ dataview: throwingApi }))).toEqual({ state: 'not_ready', version: '0.5.68', missing: ['api'] })
+
+    const throwingIndex = dataview({ api: fakeApi('x') })
+    Object.defineProperty(throwingIndex, 'index', { get: () => { throw new Error('boom') } })
+    expect(dataviewStatus(app({ dataview: throwingIndex }))).toEqual({ state: 'not_ready', version: '0.5.68', missing: ['index.initialized'] })
+
+    const throwingApiIndex = Object.assign(fakeApi('x'), {})
+    Object.defineProperty(throwingApiIndex, 'index', { get: () => { throw new Error('boom') } })
+    expect(dataviewStatus(app({ dataview: dataview({ api: throwingApiIndex }) }))).toEqual({
+      state: 'not_ready',
+      version: '0.5.68',
+      missing: ['api.index.initialized'],
+    })
+
+    const throwingPlugins = { plugins: { enabledPlugins: new Set(['dataview']), get plugins(): never { throw new Error('boom') } } }
+    expect(dataviewStatus(throwingPlugins)).toEqual({ state: 'not_ready', missing: ['plugins.dataview'] })
+
+    const throwingManifest = { api: fakeApi('x'), index: { initialized: true } }
+    Object.defineProperty(throwingManifest, 'manifest', { get: () => { throw new Error('boom') } })
+    expect(dataviewStatus(app({ dataview: throwingManifest }))).toMatchObject({ state: 'ready', version: undefined })
+  })
 })
 
 describe('pickLocale', () => {

@@ -151,4 +151,33 @@ describe('0.2 review regressions', () => {
     const long = fakeApi({ type: 'list', values: [listPair(link('A.md'), 'x'.repeat(100))], primaryMeaning: { type: 'path' } })
     expect(await runDql(long, 'LIST x', undefined, 30)).toMatchObject({ ok: true, text: expect.stringContaining('truncated') })
   })
+  it('shows both date range and non-date samples for mixed date fields while keeping pure date fields unchanged', () => {
+    const dt = (iso: string) => ({ isDate: true, toISODate: () => iso })
+    const pages: Record<string, Record<string, unknown>> = {
+      'A.md': { file: { path: 'A.md', tasks: [] }, pure: dt('2026-01-01'), due: dt('2026-05-01') },
+      'B.md': { file: { path: 'B.md', tasks: [] }, pure: dt('2026-03-01'), due: dt('2026-06-01') },
+      'C.md': { file: { path: 'C.md', tasks: [] }, pure: dt('2026-02-01'), due: 'TBD' },
+      'D.md': { file: { path: 'D.md', tasks: [] }, due: 'TBD' },
+      'E.md': { file: { path: 'E.md', tasks: [] }, due: '미정' },
+    }
+    const api = fakeApi({ type: 'list', values: [], primaryMeaning: { type: 'path' } }, Object.keys(pages))
+    api.page = (p) => pages[p]
+    api.value = { typeOf: (v) => (v && typeof v === 'object' && 'isDate' in v ? 'date' : Array.isArray(v) ? 'array' : typeof v) }
+    const out = collectFields(api, '')
+    expect(out.ok).toBe(true)
+    const text = out.ok ? out.text : ''
+    expect(text).toContain('pure: 3 notes, 2 missing; date; "2026-01-01" ~ "2026-03-01"')
+    expect(text).toContain('due: 5 notes, 0 missing; date, text; "2026-05-01" ~ "2026-06-01" (2 dates); 3 non-date: "TBD" (2), "미정" (1)')
+    expect(text).toContain('Compare dates with date(2026-10-01).')
+
+    const singleMixedPages: Record<string, Record<string, unknown>> = {
+      'A.md': { file: { path: 'A.md', tasks: [] }, due: dt('2026-05-01') },
+      'B.md': { file: { path: 'B.md', tasks: [] }, due: 'TBD' },
+    }
+    const singleApi = fakeApi({ type: 'list', values: [], primaryMeaning: { type: 'path' } }, Object.keys(singleMixedPages))
+    singleApi.page = (p) => singleMixedPages[p]
+    singleApi.value = api.value
+    const outSingle = collectFields(singleApi, '')
+    expect(outSingle.ok && outSingle.text).toContain('due: 2 notes, 0 missing; date, text; "2026-05-01" ~ "2026-05-01" (1 date); 1 non-date: "TBD" (1)')
+  })
 })

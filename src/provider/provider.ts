@@ -112,6 +112,8 @@ async function toolQuery(ports: BridgePorts, args: unknown): Promise<ToolResult>
   const ready = readyApi(ports, 'query')
   if ('error' in ready) return ready.error
   const outcome = await runDql(ready.api, guarded.dql, origin)
+  const stillReady = readyApi(ports, 'query')
+  if ('error' in stillReady) return stillReady.error
   return outcome.ok ? okResult(outcome.text, outcome.evidence) : fromOutcome(outcome)
 }
 
@@ -150,6 +152,8 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
   } catch (error) {
     return errorResult('INTERNAL', `Could not read "${path}": ${boundedMessage(error)}`)
   }
+  const afterRead = readyApi(ports, 'render_note_blocks')
+  if ('error' in afterRead) return afterRead.error
   const scan = scanNote(markdown)
   const evidence = new Set<string>([path])
   const sections: string[] = []
@@ -169,7 +173,9 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
       sections.push(`${head}\nNot run: ${guarded.message}`)
       continue
     }
-    const outcome = await runDql(ready.api, guarded.dql, path, perBlock)
+    const outcome = await runDql(afterRead.api, guarded.dql, path, perBlock)
+    const stillReady = readyApi(ports, 'render_note_blocks')
+    if ('error' in stillReady) return stillReady.error
     if (!outcome.ok) {
       sections.push(`${head}\nError (${outcome.code}): ${outcome.message}`)
       continue

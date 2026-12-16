@@ -31,6 +31,30 @@ describe('guardQuery', () => {
     expect(guardQuery('TABLE map(rows, (r) => r.file.name) AS n FROM "x" GROUP BY file.folder').ok).toBe(true)
     expect(guardQuery('TABLE advice FROM "x"').ok).toBe(true)
   })
+  it('allows dataviewjs, dv. and $= inside quoted folder names and string literals', () => {
+    for (const dql of [
+      'LIST FROM "DataviewJS"',
+      'TABLE file.name WHERE contains(file.name, "dv.log")',
+      'TABLE file.name WHERE contains(title, "dataviewjs")',
+      'TABLE file.name WHERE contains(body, "$= dv.current()")',
+      'TABLE file.name WHERE url = "https://dv.example.com"',
+      'TABLE file.name WHERE title = "say \\"dv.log\\" and \\"dataviewjs\\""',
+    ])
+      expect(guardQuery(dql), dql).toEqual({ ok: true, dql })
+  })
+  it('still refuses DataviewJS and inline JS outside string literals or with unclosed/ambiguous quotes', () => {
+    for (const dql of [
+      'LIST FROM "DataviewJS" WHERE dv.pages().length > 0',
+      'TABLE "$=" WHERE $= dv.current()',
+      'TABLE x WHERE title = "unclosed dv.pages()',
+      'TABLE x WHERE title = "escaped \\" dv.pages()',
+      'TABLE x WHERE title = "escaped \\\\" + dv.pages()',
+      'LIST FROM "DataviewJS',
+      'TABLE (x WHERE contains(x, "dv.log")',
+      'TABLE "```dataviewjs"',
+    ])
+      expect(guardQuery(dql), dql).toMatchObject({ ok: false })
+  })
 })
 
 describe('header detection', () => {

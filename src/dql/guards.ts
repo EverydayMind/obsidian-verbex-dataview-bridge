@@ -1,8 +1,23 @@
+import { tokenize } from './fromScanner'
+
 export const MAX_QUERY_CHARS = 8000
 
 export type GuardResult = { ok: true; dql: string } | { ok: false; message: string }
 
 const QUERY_TYPE = /^\s*(table|list|task|calendar)\b/i
+
+function withoutStringLiterals(raw: string): string {
+  const tokens = tokenize(raw)
+  if (!tokens) return raw
+  let out = ''
+  let cursor = 0
+  for (const token of tokens) {
+    if (token.type !== 'str') continue
+    out += raw.slice(cursor, token.start) + '""'
+    cursor = token.end
+  }
+  return out + raw.slice(cursor)
+}
 
 /** DQL only: no code fences, no DataviewJS, no inline JS, and the text must open with a query type. */
 export function guardQuery(raw: unknown): GuardResult {
@@ -12,7 +27,8 @@ export function guardQuery(raw: unknown): GuardResult {
     return { ok: false, message: `query is ${raw.length} characters; the limit is ${MAX_QUERY_CHARS}.` }
   if (raw.includes('```') || raw.includes('~~~'))
     return { ok: false, message: 'query must be bare DQL text without a code fence. Remove the ``` or ~~~ lines.' }
-  if (/dataviewjs/i.test(raw) || raw.includes('$=') || /\bdv\s*\./.test(raw))
+  const outsideStrings = withoutStringLiterals(raw)
+  if (/dataviewjs/i.test(outsideStrings) || outsideStrings.includes('$=') || /\bdv\s*\./.test(outsideStrings))
     return { ok: false, message: 'Only DQL runs. DataviewJS and inline JS ($=) are never executed.' }
   if (!QUERY_TYPE.test(raw))
     return { ok: false, message: 'query must start with TABLE, LIST, TASK or CALENDAR (inline "= expression" queries are not run).' }

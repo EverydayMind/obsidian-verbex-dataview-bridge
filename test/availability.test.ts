@@ -144,4 +144,95 @@ describe('robustness', () => {
     expect(texts(result)).toContain('0.6.0')
     expect(texts(result)).toContain('pagePaths')
   })
+  it('diagnoses getter exceptions on an enabled plugin as API unavailable, not turned off', async () => {
+    const hostile = { manifest: { version: '0.6.0' }, index: { initialized: true } }
+    Object.defineProperty(hostile, 'api', { get: () => { throw new Error('boom') } })
+    const wKo = wired(registry(hostile), 'ko')
+    const wEn = wired(registry(hostile), 'en')
+    expect(wKo.report().unavailable.map((e: any) => e.reason)).toEqual([
+      '이 Dataview 판(0.6.0)에는 api API가 없습니다',
+      '이 Dataview 판(0.6.0)에는 api API가 없습니다',
+      '이 Dataview 판(0.6.0)에는 api API가 없습니다',
+    ])
+    expect(wEn.report().unavailable.map((e: any) => e.reason)).toEqual([
+      'This Dataview version (0.6.0) has no api API',
+      'This Dataview version (0.6.0) has no api API',
+      'This Dataview version (0.6.0) has no api API',
+    ])
+    const callResult = await wEn.call('query')
+    expect(errorOf(callResult)).toEqual({ code: 'DATAVIEW_API_UNAVAILABLE', retryable: false })
+    expect(texts(callResult)).toContain('0.6.0')
+    expect(texts(callResult)).toContain('api')
+
+    const throwingMemberApi: Record<string, unknown> = { ...fullApi() }
+    Object.defineProperty(throwingMemberApi, 'page', { get: () => { throw new Error('getter failed') } })
+    const wMember = wired(registry(plugin(throwingMemberApi)), 'en')
+    expect(wMember.report().unavailable).toEqual([{ name: 'fields', reason: 'This Dataview version (0.6.0) has no page API' }])
+    expect(errorOf(await wMember.call('fields'))).toEqual({ code: 'DATAVIEW_API_UNAVAILABLE', retryable: false })
+    expect(errorOf(await wMember.call('query'))).toBeUndefined()
+  })
+  it('keeps the descriptor fixed across enable/disable toggles and handles mid-call disable and getter races', async () => {
+    const enabled = new Set<string>(['dataview'])
+    let currentPlugin: unknown = plugin(fullApi())
+    const app = { plugins: { get plugins() { return currentPlugin ? { dataview: currentPlugin } : {} }, enabledPlugins: enabled } }
+    const w = wired(app, 'en')
+    const baseline = JSON.stringify(await w.describe())
+
+    expect(w.report().unavailable).toEqual([])
+    enabled.delete('dataview')
+    expect(JSON.stringify(await w.describe())).toBe(baseline)
+    expect(w.report().unavailable.map((e: any) => e.reason)).toEqual([
+      'Dataview is turned off',
+      'Dataview is turned off',
+      'Dataview is turned off',
+    ])
+    expect(errorOf(await w.call('query'))).toEqual({ code: 'DATAVIEW_DISABLED', retryable: false })
+
+    enabled.add('dataview')
+    expect(JSON.stringify(await w.describe())).toBe(baseline)
+    expect(w.report().unavailable).toEqual([])
+    expect(errorOf(await w.call('query'))).toBeUndefined()
+
+    // Race 1: Dataview is disabled while api.query is in flight (rejecting).
+    const racingApi = fullApi()
+    racingApi.query = async () => {
+      enabled.delete('dataview')
+      throw new Error('plugin unloaded')
+    }
+    currentPlugin = plugin(racingApi)
+    expect(errorOf(await w.call('query'))).toEqual({ code: 'DATAVIEW_DISABLED', retryable: false })
+
+    // Race 2: Dataview stays enabled while api.query is in flight, but plugin.api getter starts throwing.
+    enabled.add('dataview')
+    const brokenAfterCall = { manifest: { version: '0.6.0' }, index: { initialized: true } }
+    Object.defineProperty(brokenAfterCall, 'api', { get: () => { throw new Error('broken') } })
+    const getterRaceApi = fullApi()
+    getterRaceApi.query = async () => {
+      currentPlugin = brokenAfterCall
+      throw new Error('api broken')
+    }
+    currentPlugin = plugin(getterRaceApi)
+    const getterRaceResult = await w.call('query')
+    expect(errorOf(getterRaceResult)).toEqual({ code: 'DATAVIEW_API_UNAVAILABLE', retryable: false })
+    expect(texts(getterRaceResult)).toContain('api')
+
+    // Race 3: Dataview is disabled while render_note_blocks is reading the note.
+    enabled.add('dataview')
+    currentPlugin = plugin(fullApi())
+    const raceRuntime = createBridgeRuntime(
+      {
+        hostSupported: () => true,
+        dataview: () => dataviewStatus(app),
+        locale: () => 'en',
+        noteExists: () => true,
+        readNote: async () => {
+          enabled.delete('dataview')
+          return '```dataview\nLIST\n```'
+        },
+      },
+      '0.1.0',
+    )
+    const raceCall = raceRuntime.provider.callTool as (n: string, a: unknown) => Promise<any>
+    expect(errorOf(await raceCall('render_note_blocks', { path: 'N.md' }))).toEqual({ code: 'DATAVIEW_DISABLED', retryable: false })
+  })
 })

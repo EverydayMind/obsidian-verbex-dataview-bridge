@@ -20,12 +20,25 @@ export type Resolved =
   | { ok: false; problem: 'indexing'; version?: string }
   | { ok: false; problem: 'api_missing'; version?: string; missing: string[] }
 
+function hasFunctionMember(api: unknown, member: string): boolean {
+  try {
+    const value = member
+      .split('.')
+      .reduce<unknown>((current, key) => (current && typeof current === 'object' ? (current as Record<string, unknown>)[key] : undefined), api)
+    return typeof value === 'function'
+  } catch {
+    return false
+  }
+}
+
 /** Order matters: off, then a version without the API (permanent), then still indexing (transient). */
 export function resolveDataview(status: DataviewStatus, tool: ToolName): Resolved {
   if (status.state === 'missing') return { ok: false, problem: 'disabled' }
+  if (status.state === 'not_ready' && status.missing?.length)
+    return { ok: false, problem: 'api_missing', version: status.version, missing: [...status.missing] }
   const api = status.api
   if (!api || typeof api !== 'object') return { ok: false, problem: 'indexing', version: status.version }
-  const missing = REQUIRED_API[tool].filter((member) => typeof member.split('.').reduce<unknown>((value, key) => value && typeof value === 'object' ? (value as Record<string, unknown>)[key] : undefined, api) !== 'function')
+  const missing = REQUIRED_API[tool].filter((member) => !hasFunctionMember(api, member))
   if (missing.length) return { ok: false, problem: 'api_missing', version: status.version, missing: [...missing] }
   if (status.state !== 'ready') return { ok: false, problem: 'indexing', version: status.version }
   return { ok: true, api: api as DataviewApiLike }

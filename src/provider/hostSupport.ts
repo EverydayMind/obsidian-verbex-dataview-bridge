@@ -46,20 +46,49 @@ export function verbexNeedsUpdate(app: unknown): boolean {
  * needs is decided per tool by resolveDataview (capabilities.ts), not here.
  */
 export function dataviewStatus(app: unknown): DataviewStatus {
+  let registry: PluginRegistry | undefined
   try {
-    const registry = registryOf(app)
+    registry = registryOf(app)
     if (!registry?.enabledPlugins?.has(DATAVIEW_PLUGIN_ID)) return { state: 'missing' }
-    const plugin = registry.plugins?.[DATAVIEW_PLUGIN_ID] as
-      | { api?: unknown; index?: { initialized?: unknown }; manifest?: { version?: unknown } }
-      | undefined
-    const version = typeof plugin?.manifest?.version === 'string' ? plugin.manifest.version : undefined
-    const api = plugin?.api as (Record<string, unknown> & { index?: { initialized?: unknown } }) | undefined
-    if (!plugin || !api || typeof api !== 'object') return { state: 'not_ready', version }
-    const initialized = plugin.index?.initialized ?? api.index?.initialized
-    return initialized === true ? { state: 'ready', version, api } : { state: 'not_ready', version, api }
   } catch {
     return { state: 'missing' }
   }
+  let plugin: { api?: unknown; index?: { initialized?: unknown }; manifest?: { version?: unknown } } | undefined
+  try {
+    plugin = registry.plugins?.[DATAVIEW_PLUGIN_ID] as
+      | { api?: unknown; index?: { initialized?: unknown }; manifest?: { version?: unknown } }
+      | undefined
+  } catch {
+    return { state: 'not_ready', missing: ['plugins.dataview'] }
+  }
+  let version: string | undefined
+  try {
+    version = typeof plugin?.manifest?.version === 'string' ? plugin.manifest.version : undefined
+  } catch {
+    version = undefined
+  }
+  if (!plugin) return { state: 'not_ready', version }
+  let api: (Record<string, unknown> & { index?: { initialized?: unknown } }) | undefined
+  try {
+    api = plugin.api as (Record<string, unknown> & { index?: { initialized?: unknown } }) | undefined
+  } catch {
+    return { state: 'not_ready', version, missing: ['api'] }
+  }
+  if (!api || typeof api !== 'object') return { state: 'not_ready', version }
+  let initialized: unknown
+  try {
+    initialized = plugin.index?.initialized
+  } catch {
+    return { state: 'not_ready', version, missing: ['index.initialized'] }
+  }
+  if (initialized === undefined || initialized === null) {
+    try {
+      initialized = api.index?.initialized
+    } catch {
+      return { state: 'not_ready', version, missing: ['api.index.initialized'] }
+    }
+  }
+  return initialized === true ? { state: 'ready', version, api } : { state: 'not_ready', version, api }
 }
 
 export function pickLocale(raw: unknown): 'ko' | 'en' {
