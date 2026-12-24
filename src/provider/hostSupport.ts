@@ -14,7 +14,7 @@ const registryOf = (app: unknown): PluginRegistry | undefined => {
  * an own data property of a plugin instance, never a getter. Checked again on every call because Verbex may
  * load after this plugin.
  */
-export function hostSupport(app: unknown): HostSupport {
+export function contractSupport(app: unknown, contract: string): HostSupport {
   const plugins = registryOf(app)?.plugins
   if (!plugins || typeof plugins !== 'object') return 'unknown'
   for (const instance of Object.values(plugins)) {
@@ -25,11 +25,15 @@ export function hostSupport(app: unknown): HostSupport {
     if (
       advertisement?.protocol === 'agentinterop' &&
       Array.isArray(advertisement.contracts) &&
-      advertisement.contracts.includes(HOST_CAPABILITIES_CONTRACT)
+      advertisement.contracts.includes(contract)
     )
       return 'supported'
   }
   return 'not_found'
+}
+
+export function hostSupport(app: unknown): HostSupport {
+  return contractSupport(app, HOST_CAPABILITIES_CONTRACT)
 }
 
 export function pluginEnabled(app: unknown, id: string): boolean {

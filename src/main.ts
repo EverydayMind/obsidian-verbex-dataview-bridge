@@ -1,6 +1,6 @@
 import { Notice, Plugin, TFile, getLanguage } from 'obsidian'
 import { createBridgeRuntime, type BridgeRuntime } from './provider/provider'
-import { dataviewStatus, hostSupport, pickLocale, verbexNeedsUpdate } from './provider/hostSupport'
+import { contractSupport, dataviewStatus, hostSupport, pickLocale, verbexNeedsUpdate } from './provider/hostSupport'
 import { AGENT_CAPABILITY_PROVIDER, PROVIDERS_CHANGED_EVENT } from './provider/protocol'
 import { BridgeSettingTab } from './settings/settingTab'
 
@@ -28,6 +28,7 @@ export default class VerbexDataviewBridge extends Plugin {
     this.runtime = createBridgeRuntime(
       {
         hostSupported: () => hostSupport(app) === 'supported',
+        savedNoteHintSupported: () => contractSupport(app, 'saved-note-hint-v1') === 'supported',
         dataview: () => dataviewStatus(app),
         locale: obsidianLocale,
         noteExists: (path) => {

@@ -23,6 +23,7 @@ import {
 export type BridgePorts = {
   /** True while a host advertising host-capabilities-v1 is loaded. Read on every call. */
   hostSupported(): boolean
+  savedNoteHintSupported?(): boolean
   dataview(): DataviewStatus
   /** Obsidian UI language, for the people-facing reasons of toolAvailability(). */
   locale(): 'ko' | 'en'
@@ -234,7 +235,7 @@ export function createBridgeRuntime(ports: BridgePorts, version: string): Bridge
       if (disposed) throw new Error('Provider disposed')
       // Verbex may have loaded after this plugin: re-check at every describe().
       syncHostMembers()
-      return JSON.parse(JSON.stringify(buildDescriptor(version, ports.hostSupported()))) as JsonObject
+      return JSON.parse(JSON.stringify(buildDescriptor(version, ports.hostSupported(), ports.savedNoteHintSupported?.() === true))) as JsonObject
     },
     async callTool(name: string, args: unknown, ctx?: InvocationContext): Promise<ToolResult> {
       if (disposed) return errorResult('DISPOSED', 'Verbex Dataview Bridge is shutting down.')
