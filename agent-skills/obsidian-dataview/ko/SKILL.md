@@ -192,7 +192,7 @@ TABLE WITHOUT ID key AS "Status", length(rows) AS "Count" FROM "Projects" GROUP 
 
 ## 응답 형식
 
-현재 노트에 넣을 쿼리를 보일 때만 `<verbex_block filename="…" language="markdown">`을 쓴다. 채팅이 현재 노트로 그 자리에서 실행한다.
+노트를 만들거나 고쳐 달라는 요청이면 쿼리를 파일 도구로 그 노트에 저장하고, 답에 같은 블록을 다시 싣지 않는다. 현재 노트에 넣을 쿼리를 대화에서 보여 주기만 할 때 `<verbex_block filename="…" language="markdown">`을 쓴다. 채팅이 현재 노트로 그 자리에서 실행한다.
 
 <verbex_block filename="path/file.md" language="markdown">
 > 마감일 오름차순으로 미완료 프로젝트를 보여 줍니다.

@@ -192,7 +192,7 @@ TABLE WITHOUT ID key AS "Status", length(rows) AS "Count" FROM "Projects" GROUP 
 
 ## Response format
 
-Only when presenting a query for the current note, use `<verbex_block filename="…" language="markdown">`; chat executes it against the current note:
+When the request is to create or change a note, save the query in that note with a file tool and do not repeat the block in the answer. Only when showing a query for the current note in the chat, use `<verbex_block filename="…" language="markdown">`; chat executes it against the current note:
 
 <verbex_block filename="path/file.md" language="markdown">
 > Shows unfinished projects in ascending order of due date.
