@@ -10,6 +10,7 @@ import {
   isListPair,
   linkPath,
 } from './dataviewTypes'
+import { emptyConditionNotes } from './emptyConditions'
 import { hasGroupBy, scanFrom } from './fromScanner'
 import { deadGroupSort } from './groupSort'
 import { hasTaskColumns, hasWithoutId, queryType } from './guards'
@@ -170,7 +171,7 @@ function table(
     headers: dropId ? result.headers.slice(1) : result.headers,
     values: rows.map((row) => (dropId ? row.slice(1) : row)),
   }
-  const notes = [...first, ...resultNotes(dql, checked, origin)]
+  const notes = [...first, ...resultNotes(dql, checked, origin, first.length > 0)]
   if (!rows.length) return done('table', result.values.length, 0, evidence, 'No rows.', limit, evidenceCut, false, notes)
   const problem = rows.length > 1 ? deadGroupSort(dql, 'rows') : undefined
   const rendered = rowBody(renderTable(api, result, dropId, problem ? rows.slice(0, BROKEN_ROWS) : rows), limit, true)
@@ -208,7 +209,7 @@ function list(
   }
   // WITHOUT ID with a format expression: Dataview shows only the value of each { key: id, value } pair.
   const shown = dropId ? rows.map((row) => (isListPair(row) ? row.value : row)) : rows
-  const notes = [...first, ...resultNotes(dql, result, origin)]
+  const notes = [...first, ...resultNotes(dql, result, origin, first.length > 0)]
   if (!rows.length) return done('list', result.values.length, 0, evidence, 'No rows.', limit, evidenceCut, false, notes)
   const problem = rows.length > 1 ? deadGroupSort(dql, 'rows') : undefined
   const rendered = rowBody((problem ? shown.slice(0, BROKEN_ROWS) : shown).map(row => api.markdownList([renderValue(api, row)], RENDER_SETTINGS).trimEnd()), limit, false)
@@ -480,8 +481,9 @@ export async function runDql(
   }
   if (!response.successful) return failure('QUERY_FAILED', `Dataview rejected the query: ${boundedMessage(response.error)}\n${rejectionAdvice(dql, String(response.error))}`)
   const result = response.value
-  const missing = result.type === 'table' || result.type === 'list' ? await missingFieldNote(api, dql, origin) : undefined
-  const first = missing ? [missing] : []
+  const ofNotes = result.type === 'table' || result.type === 'list'
+  const missing = ofNotes ? await missingFieldNote(api, dql, origin) : undefined
+  const first = [...(missing ? [missing] : []), ...(ofNotes && !result.values.length ? emptyConditionNotes(api, dql, origin) : [])]
   try {
     switch (result.type) {
       case 'table':

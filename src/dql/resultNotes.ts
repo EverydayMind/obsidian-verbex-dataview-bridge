@@ -13,13 +13,13 @@ function repeatedFirstColumn(result: DvTableResult, grouped: boolean): string[] 
     ? [`The columns ${headers[0]} and ${header} show the same ${isLink ? 'link' : 'value'} in all ${values.length} rows. Dataview puts ${headers[0]} first in every ${grouped ? 'grouped ' : ''}TABLE; TABLE WITHOUT ID leaves it out.`] : [])
 }
 
-export function resultNotes(dql: string, result: DvQueryResult, origin?: string): string[] {
+export function resultNotes(dql: string, result: DvQueryResult, origin?: string, explained = false): string[] {
   const tokens = tokenize(dql) ?? []
   const notes: string[] = []
   const word = (i: number, s: string) => tokens[i]?.type === 'word' && tokens[i].text.toLowerCase() === s
   const grouped = hasGroupBy(dql)
   const count = result.values.length
-  if (!count) notes.push('If you expected rows, check the FROM source (folder in quotes, exact name), field names and values (`fields`), and that link fields are compared with links.')
+  if (!count && !explained) notes.push('If you expected rows, check the FROM source (folder in quotes, exact name), field names and values (`fields`), and that link fields are compared with links.')
   if (result.type === 'table' && count) {
     result.headers.forEach((header, index) => {
       if (result.values.every(row => row[index] == null)) notes.push(`Column "${header}" is empty in all ${count} rows. ${grouped ? 'After GROUP BY, fields of the grouped notes are read as rows.X, for example sum(rows.X).' : 'Check the field name with `fields`.'}`)
