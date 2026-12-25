@@ -2,6 +2,15 @@ import { tokenize } from './fromScanner'
 
 const structural = new Set(['path', 'line', 'list', 'children', 'subtasks', 'parent', 'section', 'header', 'link', 'text', 'visual', 'status', 'checked', 'completed', 'fullyCompleted', 'task', 'real', 'annotated', 'lineCount', 'blockId', 'position', 'symbol', 'file'])
 
+/** How many of the first links are named; the count says how many there are. */
+const NAMED = 6
+
+/** The name of the note that a link of the task leads to, without its folder. */
+function linkName(link: unknown): string {
+  const path = typeof link === 'string' ? link : (link as { path?: unknown } | null | undefined)?.path
+  return typeof path === 'string' ? path.replace(/^.*\//, '').replace(/\.md$/i, '') : ''
+}
+
 export function taskGroupNote(dql: string, values: unknown[], cut: boolean): string | undefined {
   const tokens = tokenize(dql) ?? []
   const word = (i: number, value: string) => tokens[i]?.type === 'word' && tokens[i].text.toLowerCase() === value
@@ -14,6 +23,8 @@ export function taskGroupNote(dql: string, values: unknown[], cut: boolean): str
   let empty = 0
   const own = new Set<string>()
   const inherited = new Set<string>()
+  const firstLinks = new Set<string>()
+  let linked = 0
   const visit = (items: unknown[], missing: boolean) => {
     for (const item of items) {
       if (!item || typeof item !== 'object') continue
@@ -23,6 +34,11 @@ export function taskGroupNote(dql: string, values: unknown[], cut: boolean): str
       } else {
         total++
         if (missing) empty++
+        const first = Array.isArray(record.outlinks) ? linkName(record.outlinks[0]) : ''
+        if (first) {
+          linked++
+          firstLinks.add(first)
+        }
         // Dataview copies the fields of the note onto every task; the task's own fields are what a grouping usually needs.
         const note = (record.file as { frontmatter?: Record<string, unknown> } | undefined)?.frontmatter ?? {}
         for (const [key, value] of Object.entries(record)) {
@@ -34,9 +50,15 @@ export function taskGroupNote(dql: string, values: unknown[], cut: boolean): str
   }
   visit(values, false)
   if (!empty || !total) return undefined
-  const count = empty === total ? `all ${total} tasks` : `${empty} of ${total} tasks`
+  const of = (some: number) => (some === total ? `all ${total} tasks` : `${some} of ${total} tasks`)
   const scope = cut ? ' Among the returned tasks,' : ''
   const name = (key: string) => (key === 'outlinks' ? 'outlinks (links in the task text)' : key)
   const names = [...[...own].sort().map(name), ...[...inherited].sort()].slice(0, 8)
-  return `${scope} the GROUP BY key is empty for ${count} (${expression}).${names.length ? ` Fields these tasks have: ${names.join(', ')}.` : ''}`.trimStart().replace(/^the /, 'The ')
+  const fields = names.length ? ` Fields these tasks have: ${names.join(', ')}.` : ''
+  // A person is often named only by a link in the text; the values show whether the first link is what was meant.
+  const linkTexts = [...firstLinks].map((link) => `[[${link}]]`)
+  const links = linked && !/\boutlinks\b/i.test(expression)
+    ? ` outlinks[0], the first link in the task text, has a value for ${of(linked)}: ${linkTexts.slice(0, NAMED).join(', ')}${linkTexts.length > NAMED ? ', …' : ''} (${linkTexts.length} ${linkTexts.length === 1 ? 'value' : 'values'}).`
+    : ''
+  return `${scope} the GROUP BY key is empty for ${of(empty)} (${expression}).${fields}${links}`.trimStart().replace(/^the /, 'The ')
 }
