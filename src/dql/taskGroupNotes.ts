@@ -2,6 +2,9 @@ import { tokenize } from './fromScanner'
 
 const structural = new Set(['path', 'line', 'list', 'children', 'subtasks', 'parent', 'section', 'header', 'link', 'text', 'visual', 'status', 'checked', 'completed', 'fullyCompleted', 'task', 'real', 'annotated', 'lineCount', 'blockId', 'position', 'symbol', 'file'])
 
+/** What a grouping shows of its keys. `broken` when that holds for every task, so that the query groups nothing. */
+export type KeyFact = { text: string; broken: boolean }
+
 /** How many of the first links are named; the count says how many there are. */
 const NAMED = 6
 
@@ -51,7 +54,7 @@ function groupExpression(dql: string): string {
  * regexreplace gives the text back as it was when its pattern matches nothing. Every task is then a group of its own,
  * which looks like a result.
  */
-export function unmatchedKeyNote(dql: string, values: unknown[], cut: boolean): string | undefined {
+export function unmatchedKeyNote(dql: string, values: unknown[], cut: boolean): KeyFact | undefined {
   const expression = groupExpression(dql)
   if (!/^regexreplace\s*\(/i.test(expression)) return undefined
   let total = 0
@@ -64,12 +67,17 @@ export function unmatchedKeyNote(dql: string, values: unknown[], cut: boolean): 
     }
   }
   if (!unmatched) return undefined
-  const tasks = unmatched === total ? `all ${total} tasks` : `${unmatched} of ${total} tasks`
   const any = expression.includes('[^]') ? ' In this pattern [^] means any character; write [^\\]] for any character except ].' : ''
-  return `${cut ? 'Among the returned tasks, the' : 'The'} GROUP BY key is the whole task text for ${tasks}: the pattern in regexreplace does not match ${unmatched === total ? 'any of them' : 'those'}.${any}`
+  if (unmatched === total && total > 1 && !cut)
+    return { broken: true, text: `GROUP BY regexreplace groups nothing. Its pattern matches none of the ${total} tasks, so the key of each is its whole text.${any}` }
+  const tasks = unmatched === total ? `all ${total} tasks` : `${unmatched} of ${total} tasks`
+  return {
+    broken: false,
+    text: `${cut ? 'Among the returned tasks, the' : 'The'} GROUP BY key is the whole task text for ${tasks}: the pattern in regexreplace does not match ${unmatched === total ? 'any of them' : 'those'}.${any}`,
+  }
 }
 
-export function taskGroupNote(dql: string, values: unknown[], cut: boolean): string | undefined {
+export function taskGroupNote(dql: string, values: unknown[], cut: boolean): KeyFact | undefined {
   const expression = groupExpression(dql)
   if (!expression) return undefined
   let total = 0
@@ -113,5 +121,7 @@ export function taskGroupNote(dql: string, values: unknown[], cut: boolean): str
   const links = linked && !/\boutlinks\b/i.test(expression)
     ? ` outlinks[0], the first link in the task text, has a value for ${of(linked)}: ${linkTexts.slice(0, NAMED).join(', ')}${linkTexts.length > NAMED ? ', …' : ''} (${linkTexts.length} ${linkTexts.length === 1 ? 'value' : 'values'}).`
     : ''
-  return `${scope} the GROUP BY key is empty for ${of(empty)} (${expression}).${fields}${links}`.trimStart().replace(/^the /, 'The ')
+  if (empty === total && total > 1 && values.length === 1 && !cut)
+    return { broken: true, text: `GROUP BY ${expression} groups nothing. It is empty for all ${total} tasks, so they stand under one heading without a name.${fields}${links}` }
+  return { broken: false, text: `${scope} the GROUP BY key is empty for ${of(empty)} (${expression}).${fields}${links}`.trimStart().replace(/^the /, 'The ') }
 }

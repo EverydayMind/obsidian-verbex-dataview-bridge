@@ -176,6 +176,7 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
   let stopped = 0
   let executed = 0
   let shown = 0
+  let broken = 0
   for (let index = 0; index < count; index++) {
     const block = scan.blocks[index]
     const head = `### Block ${index + 1} (line ${block.line})\nQuery: ${oneLine(block.dql, 200)}`
@@ -186,6 +187,7 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
     const guarded = guardQuery(block.dql)
     if (!guarded.ok) {
       sections.push(`${head}\nNot run: ${guarded.message}`)
+      broken++
       continue
     }
     executed++
@@ -194,6 +196,7 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
     if ('error' in stillReady) return stillReady.error
     if (!outcome.ok) {
       sections.push(`${head}\nError (${outcome.code}): ${outcome.message}`)
+      broken++
       continue
     }
     const merged = new Set([...evidence, ...outcome.evidence])
@@ -205,9 +208,10 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
     }
     for (const item of outcome.evidence) evidence.add(item)
     sections.push(`${head}\n${outcome.text}`)
+    if (outcome.broken) broken++
     shown++
   }
-  const lines = [`Note "${path}": ${count + scan.extraBlocks} dataview block${count + scan.extraBlocks === 1 ? '' : 's'} found.`]
+  const lines = [`Note "${path}": ${count + scan.extraBlocks} dataview block${count + scan.extraBlocks === 1 ? '' : 's'} found${broken ? `, ${broken} with a problem` : ''}.`]
   if (scan.extraBlocks || stopped || executed !== count || shown !== executed) lines.push(`${executed} blocks executed; ${shown} results shown.`)
   if (stopped > 1)
     lines.push(`${stopped - 1} further block${stopped - 1 === 1 ? ' was' : 's were'} not run because the ${MAX_EVIDENCE_PATHS}-source-note limit was reached.`)

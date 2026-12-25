@@ -179,6 +179,15 @@ describe('callTool render_note_blocks', () => {
     expect(texts(result)).toContain('Error (QUERY_FAILED)')
     expect(texts(result)).toContain('Dataview LIST result')
     expect(evidenceOf(result)).toEqual(['N.md', 'A.md'])
+    expect(texts(result).split('\n')[0]).toBe('Note "N.md": 2 dataview blocks found, 1 with a problem.')
+  })
+  it('counts a block that groups nothing in the first line', async () => {
+    const note = ['```dataview', 'TASK GROUP BY owner', '```'].join('\n')
+    const check = (key: unknown) => setup({ api: fakeApi({ type: 'task', values: [{ key, rows: [item('T/1.md', 'x'), item('T/2.md', 'y')] }] } as never), notes: { 'N.md': note } }).call('render_note_blocks', { path: 'N.md' })
+    const broken = texts(await check(null))
+    expect(broken.split('\n')[0]).toBe('Note "N.md": 1 dataview block found, 1 with a problem.')
+    expect(broken).toContain('Query: TASK GROUP BY owner\nProblem: GROUP BY owner groups nothing.')
+    expect(texts(await check('Kim')).split('\n')[0]).toBe('Note "N.md": 1 dataview block found.')
   })
   it('reports a note without blocks', async () => {
     const result = await setup({ api: fakeApi(table([])), notes: { 'N.md': 'plain' } }).call('render_note_blocks', { path: 'N.md' })

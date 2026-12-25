@@ -5,27 +5,34 @@ import { buildTools } from '../src/provider/descriptor'
 describe('grouped task facts', () => {
   const task = { path: 'Sample.md', line: 1, due: 'tomorrow', outlinks: ['Person'], children: [] }
   it('reports empty keys and fields from returned tasks', () => {
-    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [task, task] }], false))
-      .toBe('The GROUP BY key is empty for all 2 tasks (owner). Fields these tasks have: due, outlinks (links in the task text). outlinks[0], the first link in the task text, has a value for all 2 tasks: [[Person]] (1 value).')
+    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [task, task] }], false)).toEqual({
+      broken: true,
+      text: 'GROUP BY owner groups nothing. It is empty for all 2 tasks, so they stand under one heading without a name. Fields these tasks have: due, outlinks (links in the task text). outlinks[0], the first link in the task text, has a value for all 2 tasks: [[Person]] (1 value).',
+    })
+  })
+  it('does not call a grouping broken for one task or for a part of the result', () => {
+    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [task] }], false)).toMatchObject({ broken: false })
+    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [task, task] }], true))
+      .toMatchObject({ broken: false, text: expect.stringContaining('Among the returned tasks, the GROUP BY key is empty for all 2 tasks (owner).') })
   })
   it('lists the fields of the task before those copied from its note and leaves out empty lists', () => {
     const inNote = { ...task, subtasks: [], tags: [], real: true, attendees: ['A'], kind: 'weekly', file: { frontmatter: { attendees: [], kind: '' } } }
-    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [inNote] }], false))
+    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [inNote] }], false)?.text)
       .toContain('Fields these tasks have: due, outlinks (links in the task text), attendees, kind.')
   })
   it('reports partial keys and a cut scope', () => {
-    expect(taskGroupNote('TASK GROUP BY outlinks[0] AS "Owner"', [{ key: null, rows: [task] }, { key: 'A', rows: [task] }], true))
+    expect(taskGroupNote('TASK GROUP BY outlinks[0] AS "Owner"', [{ key: null, rows: [task] }, { key: 'A', rows: [task] }], true)?.text)
       .toContain('Among the returned tasks, the GROUP BY key is empty for 1 of 2 tasks (outlinks[0]).')
   })
   it('names what the first link of each task holds, unless the key already is a link', () => {
     const to = (...paths: string[]) => ({ ...task, outlinks: paths.map(path => ({ path, type: 'file', embed: false })) })
     const rows = [...'ABCDEFG'].map(name => to(`People/${name}.md`, 'Plan.md'))
-    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [...rows, rows[0]] }], false))
+    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [...rows, rows[0]] }], false)?.text)
       .toContain(' outlinks[0], the first link in the task text, has a value for all 8 tasks: [[A]], [[B]], [[C]], [[D]], [[E]], [[F]], … (7 values).')
-    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [to('People/A.md'), to()] }], false))
+    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [to('People/A.md'), to()] }], false)?.text)
       .toContain('has a value for 1 of 2 tasks: [[A]] (1 value).')
-    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [to()] }], false)).not.toContain('outlinks[0]')
-    expect(taskGroupNote('TASK GROUP BY outlinks[1]', [{ key: null, rows: [to('People/A.md')] }], false)).not.toContain('the first link')
+    expect(taskGroupNote('TASK GROUP BY owner', [{ key: null, rows: [to()] }], false)?.text).not.toContain('outlinks[0]')
+    expect(taskGroupNote('TASK GROUP BY outlinks[1]', [{ key: null, rows: [to('People/A.md')] }], false)?.text).not.toContain('the first link')
   })
   it('omits the note when keys have values', () => {
     expect(taskGroupNote('TASK GROUP BY owner', [{ key: 'A', rows: [task] }], false)).toBeUndefined()
@@ -53,13 +60,15 @@ describe('regexreplace as the key', () => {
   const query = (pattern: string) => `TASK FROM "P" WHERE !completed GROUP BY regexreplace(text, "${pattern}", "$1") AS "Owner" SORT due`
   it('says when the pattern matched none of the tasks or only some', () => {
     expect(unmatchedKeyNote(query('.*owner (.+)'), [alone('a'), alone('b')], false))
-      .toBe('The GROUP BY key is the whole task text for all 2 tasks: the pattern in regexreplace does not match any of them.')
+      .toEqual({ broken: true, text: 'GROUP BY regexreplace groups nothing. Its pattern matches none of the 2 tasks, so the key of each is its whole text.' })
+    expect(unmatchedKeyNote(query('.*owner (.+)'), [alone('a')], false))
+      .toEqual({ broken: false, text: 'The GROUP BY key is the whole task text for all 1 tasks: the pattern in regexreplace does not match any of them.' })
     expect(unmatchedKeyNote(query('.*owner (.+)'), [alone('a'), { key: 'Kim', rows: [{ text: 'x owner Kim' }, { text: 'y owner Kim' }] }], true))
-      .toBe('Among the returned tasks, the GROUP BY key is the whole task text for 1 of 3 tasks: the pattern in regexreplace does not match those.')
+      .toEqual({ broken: false, text: 'Among the returned tasks, the GROUP BY key is the whole task text for 1 of 3 tasks: the pattern in regexreplace does not match those.' })
   })
   it('says what [^] means where the pattern has it', () => {
-    expect(unmatchedKeyNote(query('.*owner \\[\\[([^]]+)\\]\\].*'), [alone('a owner [[Kim]]')], false))
-      .toContain('does not match any of them. In this pattern [^] means any character; write [^\\]] for any character except ].')
+    expect(unmatchedKeyNote(query('.*owner \\[\\[([^]]+)\\]\\].*'), [alone('a owner [[Kim]]'), alone('b owner [[Lee]]')], false)?.text)
+      .toContain('so the key of each is its whole text. In this pattern [^] means any character; write [^\\]] for any character except ].')
   })
   it('says nothing about keys that were cut out, or other keys', () => {
     expect(unmatchedKeyNote(query('.*owner (.+)'), [{ key: 'Kim', rows: [{ text: 'x owner Kim' }] }], false)).toBeUndefined()

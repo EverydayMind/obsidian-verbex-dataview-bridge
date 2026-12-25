@@ -274,6 +274,30 @@ describe('TASK', () => {
     expect(pruned.ok && pruned.text).toContain('source-note limit')
     expect(pruned.ok && pruned.text).not.toContain('Rows in each')
   })
+  it('begins with the problem and shows a few rows when the grouping groups nothing', async () => {
+    const rows = (n: number) => Array.from({ length: n }, (_, i) => item(`N${i}.md`, `t${i}`))
+    const api = fakeApi(task([{ key: null, rows: rows(12) }]))
+    const out = await runDql(api, 'TASK GROUP BY owner', undefined)
+    expect(out).toMatchObject({ ok: true, rows: 12, shownRows: 5, broken: true })
+    expect(out.ok && out.evidence).toHaveLength(12)
+    expect(out.ok && out.text.split('\n').slice(0, 2)).toEqual([
+      expect.stringMatching(/^Problem: GROUP BY owner groups nothing\. It is empty for all 12 tasks/),
+      'Dataview TASK result: 12 rows, 5 shown.',
+    ])
+    expect((api.taskLists.at(-1) as Array<{ rows: unknown[] }>)[0].rows).toHaveLength(5)
+
+    const alone = await runDql(fakeApi(task(rows(8).map((row) => ({ key: row.text, rows: [row] })))), 'TASK GROUP BY regexreplace(text, "by (.+)", "$1")', undefined)
+    expect(alone).toMatchObject({ ok: true, rows: 8, shownRows: 5, broken: true })
+    expect(alone.ok && alone.text).not.toContain('Rows in each')
+  })
+  it('keeps every row and the count first when only some keys are empty', async () => {
+    const rows = [{ key: null, rows: [item('A.md', 'a')] }, { key: 'Kim', rows: [item('B.md', 'b')] }]
+    const out = await runDql(fakeApi(task(rows)), 'TASK GROUP BY owner', undefined)
+    expect(out).toMatchObject({ ok: true, rows: 2, shownRows: 2 })
+    expect(out).not.toHaveProperty('broken')
+    expect(out.ok && out.text).toMatch(/^Dataview TASK result: 2 rows\.\nNote: /)
+    expect(out.ok && out.text).toContain('Note: The GROUP BY key is empty for 1 of 2 tasks (owner).')
+  })
   it('counts only complete flat tasks when truncated mid-task and omits orphan file headers', async () => {
     const items = [
       item('A.md', 'short'),

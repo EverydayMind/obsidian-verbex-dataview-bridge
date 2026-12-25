@@ -17,6 +17,9 @@ import { renderValue, RENDER_SETTINGS } from './values'
 import { resultNotes } from './resultNotes'
 import { taskGroupCounts, taskGroupNote, unmatchedKeyNote } from './taskGroupNotes'
 
+/** Rows shown of a grouping that groups nothing: enough to see where the wanted name stands. */
+const BROKEN_ROWS = 5
+
 /** Text bound for one query result (the tool's maxResultChars is larger so headers and notes fit). */
 export const RESULT_TEXT_CHARS = 20_000
 
@@ -30,6 +33,8 @@ export type QuerySuccess = {
   evidence: string[]
   rows: number
   shownRows: number
+  /** The query ran, but does not do what it says. */
+  broken?: true
 }
 export type QueryOutcome = QuerySuccess | QueryFailure
 
@@ -330,6 +335,13 @@ function task(api: DataviewApiLike, dql: string, origin: string | undefined, res
   const notes = resultNotes(dql, result, origin)
   if (!pruned.kept) return done('task', pruned.total, 0, evidence, 'No rows.', limit, pruned.cut, false, notes)
   if (hasGroupBy(dql) || isGrouping(pruned.values)) {
+    const facts = [taskGroupNote(dql, pruned.values, pruned.cut), unmatchedKeyNote(dql, pruned.values, pruned.cut)].filter((fact) => fact !== undefined)
+    const broken = facts.find((fact) => fact.broken)
+    if (broken) {
+      const some = takeTaskItems(pruned.values, { left: BROKEN_ROWS })
+      const rendered = renderGroupedTasks(api, taskGroupValues(api, some), countItems(some), limit)
+      return done('task', pruned.total, rendered.shown, evidence, rendered.body, limit, false, false, notes, broken.text)
+    }
     const grouped = taskGroupValues(api, pruned.values)
     const rendered = renderGroupedTasks(api, grouped, pruned.kept, limit)
     // Groups beyond the source-note limit are not returned, so a count of the groups would be of a part.
@@ -337,9 +349,7 @@ function task(api: DataviewApiLike, dql: string, origin: string | undefined, res
       ? taskGroupCounts((grouped as Array<{ key: unknown; rows: unknown[] }>).map((group) => ({ key: group.key, rows: countItems(group.rows) })), Math.min(600, Math.floor(limit / 4)))
       : undefined
     if (counts) notes.unshift(counts)
-    const groupNote = taskGroupNote(dql, takeTaskItems(pruned.values, { left: rendered.shown }), pruned.cut || rendered.cut)
-    const unmatched = unmatchedKeyNote(dql, pruned.values, pruned.cut)
-    notes.push(...[groupNote, unmatched].filter((note) => note !== undefined))
+    notes.push(...facts.map((fact) => fact.text))
     return done('task', pruned.total, rendered.shown, evidence, rendered.body, limit, pruned.cut, rendered.cut, notes)
   }
   const descendants = new Set<string>()
@@ -432,6 +442,7 @@ function done(
   evidenceCut: boolean,
   rowCut = false,
   extraNotes: string[] = [],
+  problem?: string,
 ): QuerySuccess {
   const clipped = clipText(body, limit)
   const head = summary(kind, rows, shownRows, evidenceCut, clipped.clipped || rowCut)
@@ -439,10 +450,11 @@ function done(
   if (rowCut) notes.push(`The text shows the first ${shownRows} of ${rows} rows. Add LIMIT or narrow FROM/WHERE to see the rest.`)
   else if (clipped.clipped) notes.push('The text was truncated.')
   notes.push(...extraNotes)
-  const header = [head, ...notes.map((note) => `Note: ${note}`)].join('\n')
+  // A result that begins with a count of rows reads as a success, whatever a note under it says.
+  const header = [...(problem ? [`Problem: ${problem}`] : []), head, ...notes.map((note) => `Note: ${note}`)].join('\n')
   const trimmed = clipped.text.trimEnd()
   const text = trimmed ? `${header}\n\n${trimmed}` : header
-  return { ok: true, kind, text, evidence: evidence.toArray(), rows, shownRows }
+  return { ok: true, kind, text, evidence: evidence.toArray(), rows, shownRows, ...(problem ? { broken: true as const } : {}) }
 }
 
 /**
