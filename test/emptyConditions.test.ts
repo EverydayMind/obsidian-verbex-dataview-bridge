@@ -41,8 +41,19 @@ describe('a condition that matches no note', () => {
     expect(await notesOf(dql)).toEqual([note])
   })
 
-  it('names the empty property when the field holds texts', async () => {
-    expect(await notesOf('TABLE owner FROM "P" WHERE status = this.stage')).toEqual(['`this.stage` has no value in this note yet.'])
+  const unset = (name: string) => `\`${name}\` has no value in this note yet, so 0 rows say nothing about the query. To test it, run the query once with a value written in place of \`${name}\`.`
+  it.each([
+    ['TABLE owner FROM "P" WHERE status = this.stage', ['this.stage']],
+    ['TABLE status FROM "P" WHERE this.person != "" AND contains(string(owner), this.person)', ['this.person']],
+    ['TABLE status FROM "P" WHERE owner.file.name = this["my person"] AND status = this.stage', ['this["my person"]', 'this.stage']],
+    ['TABLE status FROM "P" WHERE owner = link(this.담당자) SORT this.sorted', ['this.담당자']],
+  ])('names a property of the note that is still empty, in any expression: %s', async (dql, names) => {
+    expect(await notesOf(dql)).toEqual(names.map(unset))
+  })
+
+  it('knows an empty list as no value, and does not repeat what the comparison with a link has said', async () => {
+    expect(await notesOf('LIST FROM "P" WHERE contains(this.stages, status)', { stages: [] })).toEqual([unset('this.stages')])
+    expect(await notesOf('TABLE status FROM "P" WHERE owner = this.person AND this.person')).toEqual([expect.stringMatching(/^No row matches because `this\.person` has no value/)])
   })
 
   it.each([
@@ -53,6 +64,9 @@ describe('a condition that matches no note', () => {
     ['the comparison is another one', 'TABLE status FROM "P" WHERE owner != "Mina" AND status = "gone"', {}],
     ['the text is joined to another', 'TABLE status FROM "P" WHERE owner = "Mi" + "na"', {}],
     ['it is no condition', 'TABLE owner = "Mina" FROM "P" WHERE status = "gone"', {}],
+    ['the property of the note has a value', 'TABLE status FROM "P" WHERE contains(string(owner), this.person)', { person: 'Zoe' }],
+    ['only the file of the note is read', 'TABLE status FROM "P" WHERE owner = this.file.link', {}],
+    ['the empty property stands outside WHERE', 'TABLE this.person FROM "P" WHERE status = "gone" SORT this.person', {}],
   ])('keeps the general advice when %s', async (_why, dql, own) => {
     expect((await notesOf(dql, own))[0]).toMatch(/^If you expected rows/)
   })

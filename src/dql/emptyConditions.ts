@@ -60,6 +60,23 @@ function conditions(tokens: Token[]): Condition[] {
   return found
 }
 
+/** Properties of the note itself that WHERE reads, in any expression: this.person, this["my person"]. */
+function ownProperties(tokens: Token[]): string[] {
+  const found = new Set<string>()
+  let where = false
+  tokens.forEach(({ type, text, depth }, i) => {
+    const word = text.toLowerCase()
+    if (type !== 'word' || tokens[i - 1]?.text === '.') return
+    if (depth === 0 && CLAUSES.has(word)) where = word === 'where'
+    if (!where || word !== 'this') return
+    const name = tokens[i + 2]
+    if (tokens[i + 1]?.text === '.' && name?.type === 'word' && name.text !== 'file') found.add(name.text)
+    if (tokens[i + 1]?.text === '[' && name?.type === 'str') found.add(name.text.slice(1, -1))
+  })
+  return [...found]
+}
+
+const spelled = (property: string): string => (/^[\p{L}_][\p{L}\p{N}_-]*$/u.test(property) ? `this.${property}` : `this["${property}"]`)
 const listOf = (api: DataviewApiLike, value: unknown): unknown[] | undefined =>
   Array.isArray(value) ? value : api.isDataArray?.(value) ? Array.from(value as Iterable<unknown>) : undefined
 const read = (page: Record<string, unknown> | undefined, name: string): unknown => page?.[name] ?? page?.[name.toLowerCase()]
@@ -79,24 +96,26 @@ function linksIn(api: DataviewApiLike, paths: string[], field: string, origin: s
 }
 
 /**
- * Why a condition matches no note: a property of the note itself that is still empty, and a text compared with links.
- * The second one never becomes true, also not after a value is chosen, and an empty table does not show that.
+ * Why a condition matches no note: a text compared with links, and a property of the note itself that is still empty.
+ * The first one never becomes true, also not after a value is chosen, and an empty table does not show that.
  */
 export function emptyConditionNotes(api: DataviewApiLike, dql: string, origin?: string): string[] {
   const scan = scanFrom(dql)
-  const compared = conditions(tokenize(dql) ?? [])
-  if (!compared.length || scan.kind === 'unsure') return []
+  const tokens = tokenize(dql) ?? []
+  const compared = scan.kind === 'unsure' ? [] : conditions(tokens)
+  const asked = origin ? ownProperties(tokens) : []
+  if (!compared.length && !asked.length) return []
   try {
-    const paths = [...new Set(Array.from(api.pagePaths(scan.kind === 'source' ? scan.source : '', origin ?? '')))]
+    const paths = compared.length ? [...new Set(Array.from(api.pagePaths(scan.kind === 'source' ? scan.source : '', origin ?? '')))] : []
     const own = origin ? (api.page?.(origin, origin) as Record<string, unknown> | undefined) : undefined
     const facts = compared.flatMap(({ field, other, call }) => {
-      const name = other.property === undefined ? undefined : /^[\p{L}_][\p{L}\p{N}_-]*$/u.test(other.property) ? `this.${other.property}` : `this["${other.property}"]`
+      const name = other.property === undefined ? undefined : spelled(other.property)
       if (name && !own) return []
       const value = name ? read(own, other.property!) : other.text
       const unset = isEmpty(value)
       if (!unset && typeof value !== 'string') return []
       const links = paths.length > MAX_NOTES ? undefined : linksIn(api, paths, field, origin)
-      if (!links) return name && unset ? [`\`${name}\` has no value in this note yet.`] : []
+      if (!links) return []
       const holds = `\`${field}\` ${links === 'list' ? 'holds links' : 'is a link'} in every note that has it, and a text never equals a link.`
       const target = name ? `link(${name})` : `[[${String(value).replace(/^\[\[|\]\]$/g, '')}]]`
       const right = call || links === 'list' ? `${call ?? 'contains'}(${field}, ${target})` : `${field} = ${target}`
@@ -105,6 +124,12 @@ export function emptyConditionNotes(api: DataviewApiLike, dql: string, origin?: 
         ? `No row matches because \`${name}\` has no value in this note yet. With a text in it no row will match either: ${holds} Write ${right}, which works for a text and for a link.`
         : `\`${name}\` is the text "${String(value).slice(0, 80)}": ${holds} Write ${right}, which works for a text and for a link.`]
     })
+    // A value in the place of the property tests the query without changing the note.
+    const told = facts.join(' ')
+    const open = own ? asked.filter((property) => isEmpty(read(own, property)) || listOf(api, read(own, property))?.length === 0).map(spelled) : []
+    for (const name of open) {
+      if (!told.includes(`\`${name}\``)) facts.push(`\`${name}\` has no value in this note yet, so 0 rows say nothing about the query. To test it, run the query once with a value written in place of \`${name}\`.`)
+    }
     return [...new Set(facts)].slice(0, MAX_FACTS)
   } catch {
     return []
