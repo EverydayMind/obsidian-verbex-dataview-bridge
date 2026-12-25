@@ -4,7 +4,8 @@ export const MAX_BLOCKS = 20
 export const MAX_LISTED_UNRUN = 20
 
 export type DataviewBlock = { line: number; dql: string }
-export type UnrunItem = { line: number; kind: 'dataviewjs' | 'inline'; excerpt: string }
+/** `code` is the text of a dataviewjs block. */
+export type UnrunItem = { line: number; kind: 'dataviewjs' | 'inline'; excerpt: string; code?: string }
 export type NoteScan = {
   blocks: DataviewBlock[]
   /** Dataview fenced blocks beyond MAX_BLOCKS. */
@@ -59,7 +60,7 @@ export function scanNote(markdown: string): NoteScan {
       if (blocks.length < MAX_BLOCKS) blocks.push({ line: i + 1, dql: lines.slice(i + 1, closeAt).join('\n') })
       else extraBlocks++
     } else if (language === 'dataviewjs') {
-      addUnrun({ line: i + 1, kind: 'dataviewjs', excerpt: 'dataviewjs block' })
+      addUnrun({ line: i + 1, kind: 'dataviewjs', excerpt: 'dataviewjs block', code: lines.slice(i + 1, closeAt).join('\n') })
     }
     i = closeAt + 1
   }

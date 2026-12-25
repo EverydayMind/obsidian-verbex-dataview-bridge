@@ -32,7 +32,7 @@ describe('scanNote', () => {
     const scan = scanNote(note)
     expect(scan.blocks).toEqual([{ line: 5, dql: 'LIST' }])
     expect(scan.unrun).toEqual([
-      { line: 1, kind: 'dataviewjs', excerpt: 'dataviewjs block' },
+      { line: 1, kind: 'dataviewjs', excerpt: 'dataviewjs block', code: 'dv.table([], [])' },
       { line: 4, kind: 'inline', excerpt: '`= date(today)`' },
       { line: 4, kind: 'inline', excerpt: '`$= dv.current()`' },
     ])

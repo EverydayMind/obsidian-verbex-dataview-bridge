@@ -3,6 +3,7 @@ import { guardQuery, normalizeNotePath } from '../dql/guards'
 import { scanNote } from '../dql/noteBlocks'
 import { scanFrom, validFrom } from '../dql/fromScanner'
 import { collectFields } from '../dql/fields'
+import { wrongJsSources } from '../dql/jsSources'
 import { QueryOutcome, RESULT_TEXT_CHARS, boundedMessage, runDql } from '../dql/runQuery'
 import { buildToolAvailability } from './availability'
 import { resolveDataview } from './capabilities'
@@ -220,7 +221,7 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
   for (const item of scan.unrun)
     lines.push(
       item.kind === 'dataviewjs'
-        ? `Line ${item.line}: dataviewjs block not executed (DataviewJS/inline is never run).`
+        ? [`Line ${item.line}: dataviewjs block not executed (DataviewJS/inline is never run).`, ...wrongJsSources(afterRead.api, item.code ?? '', path)].join(' ')
         : `Line ${item.line}: inline query ${item.excerpt} not executed (DataviewJS/inline is never run).`,
     )
   if (scan.extraUnrun) lines.push(`${scan.extraUnrun} more not-executed items are not listed.`)

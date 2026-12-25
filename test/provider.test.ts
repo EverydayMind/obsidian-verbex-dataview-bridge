@@ -171,6 +171,19 @@ describe('callTool render_note_blocks', () => {
     expect(text).toContain('Line 10: inline query `= this.file.name` not executed')
     expect(evidenceOf(result)).toEqual(['Dash.md', 'P/a.md'])
   })
+  it('names a source in a dataviewjs block that Dataview cannot read, without running the block', async () => {
+    const note = ['```dataviewjs', 'dv.list(dv.pages("My Folder").file.link)', '```'].join('\n')
+    const api = fakeApi(table([]), (query) => {
+      if (query && !query.startsWith('"')) throw new Error('PARSING FAILED')
+      return ['My Folder/a.md']
+    })
+    const result = await setup({ api, notes: { 'N.md': note } }).call('render_note_blocks', { path: 'N.md' })
+    expect(texts(result)).toContain(
+      `Line 1: dataviewjs block not executed (DataviewJS/inline is never run). In it dv.pages("My Folder") fails, because the text is no valid source. A folder needs quotes of its own inside the text: dv.pages('"My Folder"').`,
+    )
+    expect(api.calls).toHaveLength(0)
+    expect(evidenceOf(result)).toEqual(['N.md'])
+  })
   it('shows a failing block as text and keeps going', async () => {
     const note = ['```dataview', 'TABLE (', '```', '```dataview', 'LIST', '```'].join('\n')
     const api = fakeApi((source) => (source.startsWith('TABLE') ? 'Parse error' : ({ type: 'list', values: [link('A.md')], primaryMeaning: { type: 'path' } } as never)))
