@@ -11,13 +11,14 @@ import {
   linkPath,
 } from './dataviewTypes'
 import { hasGroupBy, scanFrom } from './fromScanner'
+import { deadGroupSort } from './groupSort'
 import { hasWithoutId, queryType } from './guards'
 import { missingFieldNote } from './missingFields'
 import { renderValue, RENDER_SETTINGS } from './values'
 import { resultNotes } from './resultNotes'
 import { taskGroupCounts, taskGroupNote, unmatchedKeyNote } from './taskGroupNotes'
 
-/** Rows shown of a grouping that groups nothing: enough to see where the wanted name stands. */
+/** Rows shown of a result that is not what the query says. More of them would bury the line that says so. */
 const BROKEN_ROWS = 5
 
 /** Text bound for one query result (the tool's maxResultChars is larger so headers and notes fit). */
@@ -171,8 +172,9 @@ function table(
   }
   const notes = [...first, ...resultNotes(dql, checked, origin)]
   if (!rows.length) return done('table', result.values.length, 0, evidence, 'No rows.', limit, evidenceCut, false, notes)
-  const rendered = rowBody(renderTable(api, result, dropId, rows), limit, true)
-  return done('table', result.values.length, rendered.shown, evidence, rendered.body, limit, evidenceCut, rendered.cut, notes)
+  const problem = rows.length > 1 ? deadGroupSort(dql, 'rows') : undefined
+  const rendered = rowBody(renderTable(api, result, dropId, problem ? rows.slice(0, BROKEN_ROWS) : rows), limit, true)
+  return done('table', result.values.length, rendered.shown, evidence, rendered.body, limit, evidenceCut, rendered.cut, notes, problem ? [problem] : [])
 }
 
 function list(
@@ -208,8 +210,9 @@ function list(
   const shown = dropId ? rows.map((row) => (isListPair(row) ? row.value : row)) : rows
   const notes = [...first, ...resultNotes(dql, result, origin)]
   if (!rows.length) return done('list', result.values.length, 0, evidence, 'No rows.', limit, evidenceCut, false, notes)
-  const rendered = rowBody(shown.map(row => api.markdownList([renderValue(api, row)], RENDER_SETTINGS).trimEnd()), limit, false)
-  return done('list', result.values.length, rendered.shown, evidence, rendered.body, limit, evidenceCut, rendered.cut, notes)
+  const problem = rows.length > 1 ? deadGroupSort(dql, 'rows') : undefined
+  const rendered = rowBody((problem ? shown.slice(0, BROKEN_ROWS) : shown).map(row => api.markdownList([renderValue(api, row)], RENDER_SETTINGS).trimEnd()), limit, false)
+  return done('list', result.values.length, rendered.shown, evidence, rendered.body, limit, evidenceCut, rendered.cut, notes, problem ? [problem] : [])
 }
 
 const isGroup = (entry: unknown): entry is { key: unknown; rows: unknown[] } =>
@@ -337,20 +340,19 @@ function task(api: DataviewApiLike, dql: string, origin: string | undefined, res
   if (hasGroupBy(dql) || isGrouping(pruned.values)) {
     const facts = [taskGroupNote(dql, pruned.values, pruned.cut), unmatchedKeyNote(dql, pruned.values, pruned.cut)].filter((fact) => fact !== undefined)
     const broken = facts.find((fact) => fact.broken)
-    if (broken) {
-      const some = takeTaskItems(pruned.values, { left: BROKEN_ROWS })
-      const rendered = renderGroupedTasks(api, taskGroupValues(api, some), countItems(some), limit)
-      return done('task', pruned.total, rendered.shown, evidence, rendered.body, limit, false, false, notes, broken.text)
-    }
+    const unsorted = pruned.kept > 1 ? deadGroupSort(dql, 'tasks') : undefined
+    const problems = [...(broken ? [broken.text] : []), ...(unsorted ? [unsorted] : [])]
+    const some = problems.length ? takeTaskItems(pruned.values, { left: BROKEN_ROWS }) : pruned.values
+    const rendered = renderGroupedTasks(api, taskGroupValues(api, some), problems.length ? countItems(some) : pruned.kept, limit)
+    if (broken) return done('task', pruned.total, rendered.shown, evidence, rendered.body, limit, false, false, notes, problems)
     const grouped = taskGroupValues(api, pruned.values)
-    const rendered = renderGroupedTasks(api, grouped, pruned.kept, limit)
     // Groups beyond the source-note limit are not returned, so a count of the groups would be of a part.
     const counts = !pruned.cut && isGrouping(grouped)
       ? taskGroupCounts((grouped as Array<{ key: unknown; rows: unknown[] }>).map((group) => ({ key: group.key, rows: countItems(group.rows) })), Math.min(600, Math.floor(limit / 4)))
       : undefined
     if (counts) notes.unshift(counts)
     notes.push(...facts.map((fact) => fact.text))
-    return done('task', pruned.total, rendered.shown, evidence, rendered.body, limit, pruned.cut, rendered.cut, notes)
+    return done('task', pruned.total, rendered.shown, evidence, rendered.body, limit, pruned.cut && !problems.length, rendered.cut, notes, problems)
   }
   const descendants = new Set<string>()
   const visit = (item: unknown) => {
@@ -442,7 +444,7 @@ function done(
   evidenceCut: boolean,
   rowCut = false,
   extraNotes: string[] = [],
-  problem?: string,
+  problems: string[] = [],
 ): QuerySuccess {
   const clipped = clipText(body, limit)
   const head = summary(kind, rows, shownRows, evidenceCut, clipped.clipped || rowCut)
@@ -451,10 +453,10 @@ function done(
   else if (clipped.clipped) notes.push('The text was truncated.')
   notes.push(...extraNotes)
   // A result that begins with a count of rows reads as a success, whatever a note under it says.
-  const header = [...(problem ? [`Problem: ${problem}`] : []), head, ...notes.map((note) => `Note: ${note}`)].join('\n')
+  const header = [...problems.map((problem) => `Problem: ${problem}`), head, ...notes.map((note) => `Note: ${note}`)].join('\n')
   const trimmed = clipped.text.trimEnd()
   const text = trimmed ? `${header}\n\n${trimmed}` : header
-  return { ok: true, kind, text, evidence: evidence.toArray(), rows, shownRows, ...(problem ? { broken: true as const } : {}) }
+  return { ok: true, kind, text, evidence: evidence.toArray(), rows, shownRows, ...(problems.length ? { broken: true as const } : {}) }
 }
 
 /**
