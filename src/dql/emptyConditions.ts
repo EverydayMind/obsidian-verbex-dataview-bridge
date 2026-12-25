@@ -127,9 +127,9 @@ export function emptyConditionNotes(api: DataviewApiLike, dql: string, origin?: 
     // A value in the place of the property tests the query without changing the note.
     const told = facts.join(' ')
     const open = own ? asked.filter((property) => isEmpty(read(own, property)) || listOf(api, read(own, property))?.length === 0).map(spelled) : []
-    for (const name of open) {
-      if (!told.includes(`\`${name}\``)) facts.push(`\`${name}\` has no value in this note yet, so 0 rows say nothing about the query. To test it, run the query once with a value written in place of \`${name}\`.`)
-    }
+    const untold = open.map((name) => `\`${name}\``).filter((name) => !told.includes(name))
+    if (untold.length > 2) facts.unshift(`${untold.join(', ')} have no value in this note yet, so 0 rows say nothing about the query. To test it, run the query once with values written in their place.`)
+    else for (const name of untold) facts.push(`${name} has no value in this note yet, so 0 rows say nothing about the query. To test it, run the query once with a value written in place of ${name}.`)
     return [...new Set(facts)].slice(0, MAX_FACTS)
   } catch {
     return []

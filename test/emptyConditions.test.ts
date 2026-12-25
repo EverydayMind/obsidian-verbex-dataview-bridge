@@ -51,6 +51,11 @@ describe('a condition that matches no note', () => {
     expect(await notesOf(dql)).toEqual(names.map(unset))
   })
 
+  it('names all of many empty properties in one sentence', async () => {
+    expect(await notesOf('LIST FROM "P" WHERE default(this.a, false) OR this.b OR this.c OR this.d')).toEqual([
+      '`this.a`, `this.b`, `this.c`, `this.d` have no value in this note yet, so 0 rows say nothing about the query. To test it, run the query once with values written in their place.'])
+  })
+
   it('knows an empty list as no value, and does not repeat what the comparison with a link has said', async () => {
     expect(await notesOf('LIST FROM "P" WHERE contains(this.stages, status)', { stages: [] })).toEqual([unset('this.stages')])
     expect(await notesOf('TABLE status FROM "P" WHERE owner = this.person AND this.person')).toEqual([expect.stringMatching(/^No row matches because `this\.person` has no value/)])

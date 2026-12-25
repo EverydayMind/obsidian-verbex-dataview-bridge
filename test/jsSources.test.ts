@@ -42,9 +42,21 @@ describe('wrongJsSources', () => {
     // Not run at all.
     '// dv.pages("30 Policy")',
     '/* dv.pages("30 Policy") */',
+    'const n = 1; // dv.pages("30 Policy")\r\nconst m = 2;',
     'adv.pages("30 Policy")',
   ])('says nothing about %s', (code) => {
     expect(wrong(code)).toEqual([])
+  })
+
+  it('reads on behind an address, which is no comment', () => {
+    expect(wrong('const url = "https://example.com"; dv.pages("30 Policy")')).toHaveLength(1)
+  })
+
+  it('names a source that selects no note', () => {
+    const empty = fakeApi({ type: 'list', values: [], primaryMeaning: { type: 'path' } }, () => [])
+    expect(wrongJsSources(empty, `dv.pages('"30 Polcy"').length`, 'Dash.md')).toEqual([
+      `In it dv.pages('"30 Polcy"') selects no note now. Check the name of the folder, tag or note.`,
+    ])
   })
 
   it('names a call once and stops after three', () => {
