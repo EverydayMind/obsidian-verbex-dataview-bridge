@@ -47,6 +47,14 @@ export function hasWithoutId(dql: string): boolean {
   return /^\s*(?:table|list)\s+without\s+id\b/i.test(dql)
 }
 
+/** True when a TASK query has what only TABLE and LIST take: values in front of FROM, or WITHOUT ID anywhere. */
+export function hasTaskColumns(dql: string): boolean {
+  if (queryType(dql) !== 'task') return false
+  const words = (tokenize(dql) ?? []).filter((token) => token.depth === 0).map((token) => token.text.toLowerCase())
+  return words.length > 1 && !['from', 'where', 'sort', 'group', 'flatten', 'limit'].includes(words[1])
+    || words.some((word, index) => word === 'without' && words[index + 1] === 'id')
+}
+
 /** A vault path that points at a Markdown note, normalised the way Obsidian writes it. */
 export function normalizeNotePath(raw: unknown): string | undefined {
   if (typeof raw !== 'string') return undefined

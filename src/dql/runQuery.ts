@@ -12,7 +12,7 @@ import {
 } from './dataviewTypes'
 import { hasGroupBy, scanFrom } from './fromScanner'
 import { deadGroupSort } from './groupSort'
-import { hasWithoutId, queryType } from './guards'
+import { hasTaskColumns, hasWithoutId, queryType } from './guards'
 import { missingFieldNote } from './missingFields'
 import { renderValue, RENDER_SETTINGS } from './values'
 import { resultNotes } from './resultNotes'
@@ -478,7 +478,7 @@ export async function runDql(
   } catch (error) {
     return failure('QUERY_FAILED', `Dataview could not run the query: ${boundedMessage(error)}. Check the query and Dataview availability.`)
   }
-  if (!response.successful) return failure('QUERY_FAILED', `Dataview rejected the query: ${boundedMessage(response.error)}${String(response.error).includes("Unrecognized function name 'count'") ? '\nNote: Dataview has no count(). After GROUP BY, count with length(rows).' : '\nCheck DQL syntax and field names; call fields to inspect available fields.'}`)
+  if (!response.successful) return failure('QUERY_FAILED', `Dataview rejected the query: ${boundedMessage(response.error)}\n${rejectionAdvice(dql, String(response.error))}`)
   const result = response.value
   const missing = result.type === 'table' || result.type === 'list' ? await missingFieldNote(api, dql, origin) : undefined
   const first = missing ? [missing] : []
@@ -498,6 +498,14 @@ export async function runDql(
   } catch (error) {
     return failure('QUERY_FAILED', `Dataview could not render the result: ${boundedMessage(error)}. Check the returned values and try a simpler query.`)
   }
+}
+
+/** What to write instead, where Dataview's own message only names the words that may follow. */
+function rejectionAdvice(dql: string, error: string): string {
+  if (error.includes("Unrecognized function name 'count'")) return 'Note: Dataview has no count(). After GROUP BY, count with length(rows).'
+  if (error.includes('PARSING FAILED') && hasTaskColumns(dql))
+    return 'A TASK query lists the tasks themselves: it has no columns and no WITHOUT ID. GROUP BY and SORT work in it. For numbers per group write a TABLE, for example TABLE WITHOUT ID key, length(rows) FROM "folder" FLATTEN file.tasks AS t WHERE !t.completed GROUP BY t.outlinks[0].'
+  return 'Check DQL syntax and field names; call fields to inspect available fields.'
 }
 
 export function boundedMessage(error: unknown): string {
