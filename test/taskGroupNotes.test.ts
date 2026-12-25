@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { taskGroupNote } from '../src/dql/taskGroupNotes'
+import { taskGroupCounts, taskGroupNote } from '../src/dql/taskGroupNotes'
 import { buildTools } from '../src/provider/descriptor'
 
 describe('grouped task facts', () => {
@@ -29,6 +29,22 @@ describe('grouped task facts', () => {
   })
   it('omits the note when keys have values', () => {
     expect(taskGroupNote('TASK GROUP BY owner', [{ key: 'A', rows: [task] }], false)).toBeUndefined()
+  })
+})
+
+describe('group counts', () => {
+  const link = (path: string) => ({ path, type: 'file', embed: false })
+  it('gives the number of groups and the rows in each', () => {
+    expect(taskGroupCounts([{ key: link('People/A.md'), rows: 5 }, { key: null, rows: 2 }, { key: [link('B.md'), link('C.md')], rows: 1 }, { key: 'x'.repeat(50), rows: 3 }], 600))
+      .toBe(`The result has 4 groups. Rows in each: [[A]]: 5, (no value): 2, [[B]] + [[C]]: 1, ${'x'.repeat(40)}…: 3.`)
+  })
+  it('stays within its room and says how many groups it leaves out', () => {
+    const groups = Array.from({ length: 12 }, (_, i) => ({ key: `g${i}`, rows: i }))
+    expect(taskGroupCounts(groups, 12)).toBe('The result has 12 groups. Rows in each: g0: 0, g1: 1, and 10 more groups.')
+    expect(taskGroupCounts(groups, 3)).toBe('The result has 12 groups.')
+  })
+  it('says nothing about a single group', () => {
+    expect(taskGroupCounts([{ key: 'A', rows: 9 }], 600)).toBeUndefined()
   })
 })
 

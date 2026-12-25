@@ -11,6 +11,31 @@ function linkName(link: unknown): string {
   return typeof path === 'string' ? path.replace(/^.*\//, '').replace(/\.md$/i, '') : ''
 }
 
+function keyText(key: unknown): string {
+  if (key == null || key === '' || (Array.isArray(key) && !key.length)) return '(no value)'
+  if (Array.isArray(key)) return key.map(keyText).join(' + ')
+  const link = typeof key === 'object' ? linkName(key) : ''
+  const text = link ? `[[${link}]]` : (typeof key === 'string' ? key : JSON.stringify(key) ?? '').replace(/\s+/g, ' ').trim()
+  return text.length > 40 ? `${text.slice(0, 40)}…` : text
+}
+
+/**
+ * How many groups there are and how many rows each holds. Counted from the text it goes wrong, and the text may be cut.
+ * `room` bounds the list of groups, not the sentence around it.
+ */
+export function taskGroupCounts(groups: Array<{ key: unknown; rows: number }>, room: number): string | undefined {
+  if (groups.length < 2) return undefined
+  const named: string[] = []
+  for (const group of groups) {
+    const next = `${keyText(group.key)}: ${group.rows}`
+    if ([...named, next].join(', ').length > room) break
+    named.push(next)
+  }
+  const rest = groups.length - named.length
+  if (!named.length) return `The result has ${groups.length} groups.`
+  return `The result has ${groups.length} groups. Rows in each: ${named.join(', ')}${rest ? `, and ${rest} more group${rest === 1 ? '' : 's'}` : ''}.`
+}
+
 export function taskGroupNote(dql: string, values: unknown[], cut: boolean): string | undefined {
   const tokens = tokenize(dql) ?? []
   const word = (i: number, value: string) => tokens[i]?.type === 'word' && tokens[i].text.toLowerCase() === value

@@ -261,6 +261,19 @@ describe('TASK', () => {
     expect(kept.map((g) => g.key)).toEqual(['g1'])
     expect(kept[0].rows).toHaveLength(150)
   })
+  it('states the groups of the whole result also when its text is cut, but not when source notes are left out', async () => {
+    const rows = [
+      { key: link('People/A.md'), rows: [item('A.md', 'first'), item('A.md', 'second')] },
+      { key: link('People/B.md'), rows: [item('B.md', 'x'.repeat(300))] },
+    ]
+    const cut = await runDql(fakeApi(task(rows)), 'TASK GROUP BY outlinks[0]', undefined, 200)
+    expect(cut.ok && cut.text).toContain('The text was truncated.')
+    expect(cut.ok && cut.text).toContain('Note: The result has 2 groups. Rows in each: [[A]]: 2, [[B]]: 1.')
+    const many = Array.from({ length: 200 }, (_, i) => ({ key: `g${i}`, rows: [item(`N${i}.md`, 't')] }))
+    const pruned = await runDql(fakeApi(task(many)), 'TASK GROUP BY a', undefined)
+    expect(pruned.ok && pruned.text).toContain('source-note limit')
+    expect(pruned.ok && pruned.text).not.toContain('Rows in each')
+  })
   it('counts only complete flat tasks when truncated mid-task and omits orphan file headers', async () => {
     const items = [
       item('A.md', 'short'),

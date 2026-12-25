@@ -14,7 +14,7 @@ import { hasGroupBy, scanFrom } from './fromScanner'
 import { hasWithoutId, queryType } from './guards'
 import { renderValue, RENDER_SETTINGS } from './values'
 import { resultNotes } from './resultNotes'
-import { taskGroupNote } from './taskGroupNotes'
+import { taskGroupCounts, taskGroupNote } from './taskGroupNotes'
 
 /** Text bound for one query result (the tool's maxResultChars is larger so headers and notes fit). */
 export const RESULT_TEXT_CHARS = 20_000
@@ -327,7 +327,13 @@ function task(api: DataviewApiLike, dql: string, origin: string | undefined, res
   const notes = resultNotes(dql, result, origin)
   if (!pruned.kept) return done('task', pruned.total, 0, evidence, 'No rows.', limit, pruned.cut, false, notes)
   if (hasGroupBy(dql) || isGrouping(pruned.values)) {
-    const rendered = renderGroupedTasks(api, taskGroupValues(api, pruned.values), pruned.kept, limit)
+    const grouped = taskGroupValues(api, pruned.values)
+    const rendered = renderGroupedTasks(api, grouped, pruned.kept, limit)
+    // Groups beyond the source-note limit are not returned, so a count of the groups would be of a part.
+    const counts = !pruned.cut && isGrouping(grouped)
+      ? taskGroupCounts((grouped as Array<{ key: unknown; rows: unknown[] }>).map((group) => ({ key: group.key, rows: countItems(group.rows) })), Math.min(600, Math.floor(limit / 4)))
+      : undefined
+    if (counts) notes.unshift(counts)
     const groupNote = taskGroupNote(dql, takeTaskItems(pruned.values, { left: rendered.shown }), pruned.cut || rendered.cut)
     if (groupNote) notes.push(groupNote)
     return done('task', pruned.total, rendered.shown, evidence, rendered.body, limit, pruned.cut, rendered.cut, notes)
