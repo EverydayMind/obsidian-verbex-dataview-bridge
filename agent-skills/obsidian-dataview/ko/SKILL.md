@@ -39,7 +39,7 @@ Dataview는 Obsidian 볼트의 Markdown 파일을 데이터베이스처럼 조�
 
 - `count(...)` → `length(rows)`.
 - `sum(1)` → `length(rows)`.
-- 할 일을 사람별로 묶기: 할 일에 `owner` 필드가 없고 이름이 글 속 링크로만 있으면 `GROUP BY owner`는 모두 빈 묶음 하나가 된다 → 할 일마다 링크가 담당자 하나뿐이면 `GROUP BY outlinks[0] AS "담당"`. 링크가 여럿이면 첫 링크가 담당자가 아닐 수 있다.
+- 할 일을 사람별로 묶기: 이름이 할 일 글 속 링크로 적혀 있으면 → `GROUP BY outlinks[0] AS "담당"`(글 속 첫 링크). 링크가 여럿이면 첫 링크가 담당자가 아닐 수 있다.
 - GROUP BY 뒤 `sum(amount)` → `sum(rows.amount)`.
 - `SORT Count DESC` (AS 별칭) → `SORT length(rows) DESC`.
 - `SORT "Count"` → 식으로 정렬한다.

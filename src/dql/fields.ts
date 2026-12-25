@@ -46,6 +46,7 @@ export function collectFields(api: DataviewApiLike, source: string, origin?: str
   let totalTasks = 0
   let completed = 0
   const taskFields = new Map<string, number>()
+  const firstLinks: unknown[] = []
   for (const path of paths) {
     const page = api.page!(path, origin ?? '') as Record<string, unknown> | undefined
     const file = page?.file as { path?: string; tasks?: Iterable<Record<string, unknown>> } | undefined
@@ -57,6 +58,8 @@ export function collectFields(api: DataviewApiLike, source: string, origin?: str
       if (seen.has(id)) continue
       seen.add(id); totalTasks++; if (task.completed === true) completed++
       for (const [key, value] of Object.entries(task)) if (!TASK_KEYS.has(key) && value != null) taskFields.set(key, (taskFields.get(key) ?? 0) + 1)
+      const first = Array.from((task.outlinks ?? []) as Iterable<unknown>)[0]
+      if (first != null) firstLinks.push(first)
     }
   }
   const keys = new Set(pages.flatMap((page) => Object.keys(page).filter((key) => key !== 'file')))
@@ -97,7 +100,9 @@ export function collectFields(api: DataviewApiLike, source: string, origin?: str
   if ([...keys, ...[...aliases.values()].flat()].some(k => /\s/.test(k))) lines.push('For names with spaces use row["field name"].')
   lines.push(`Tasks: ${totalTasks} total, ${completed} completed, ${totalTasks - completed} incomplete.`)
   for (const [key, count] of taskFields) lines.push(`Task field ${fieldName(key)}: ${count} tasks with a value.`)
-  if (totalTasks) lines.push('Use TASK for tasks, due for deadlines, and completed for completion.')
+  // A person or project is often named only by a link in the task text, which no field name shows.
+  if (firstLinks.length) lines.push(`Task field outlinks (links in the task text): ${firstLinks.length} tasks with a value. outlinks[0], the first link: ${formatRanked(firstLinks)}`)
+  if (totalTasks) lines.push(`Use TASK for tasks, due for deadlines, ${firstLinks.length ? 'completed for completion, and outlinks[0] for the first name linked in the task text.' : 'and completed for completion.'}`)
   const text = lines.join('\n')
   const marker = `\nText truncated: ${text.length} characters total.`
   return success(text.length > 8000 ? text.slice(0, 8000 - marker.length) + marker : text)

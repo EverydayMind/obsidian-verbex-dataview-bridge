@@ -60,7 +60,7 @@ describe('TABLE', () => {
     it('treats a nested group meaning like a group', async () => {
       const api = fakeApi(table([['x', 'y', 1]], group('a', group('b')), ['a', 'b', 'n']), ['P/a.md'])
       expect((await runDql(api, 'TABLE n FROM "P" GROUP BY a GROUP BY b', undefined)).ok).toBe(true)
-      expect(api.pageCalls.length).toBe(1)
+      expect(api.pageCalls).toContainEqual({ query: '"P"', origin: '' })
     })
     it('without FROM it uses all pages', async () => {
       const api = fakeApi(grouped(), ['a.md', 'b.md', 'c.md'])

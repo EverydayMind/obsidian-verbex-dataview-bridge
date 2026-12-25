@@ -12,9 +12,10 @@ import {
 } from './dataviewTypes'
 import { hasGroupBy, scanFrom } from './fromScanner'
 import { hasWithoutId, queryType } from './guards'
+import { missingFieldNote } from './missingFields'
 import { renderValue, RENDER_SETTINGS } from './values'
 import { resultNotes } from './resultNotes'
-import { taskGroupCounts, taskGroupNote } from './taskGroupNotes'
+import { taskGroupCounts, taskGroupNote, unmatchedKeyNote } from './taskGroupNotes'
 
 /** Text bound for one query result (the tool's maxResultChars is larger so headers and notes fit). */
 export const RESULT_TEXT_CHARS = 20_000
@@ -136,6 +137,7 @@ function table(
   result: DvTableResult,
   dropId: boolean,
   limit: number,
+  first: string[],
 ): QueryOutcome {
   const evidence = new EvidenceSet(origin ? [origin] : [])
   let rows = result.values
@@ -162,7 +164,7 @@ function table(
     headers: dropId ? result.headers.slice(1) : result.headers,
     values: rows.map((row) => (dropId ? row.slice(1) : row)),
   }
-  const notes = resultNotes(dql, checked, origin)
+  const notes = [...first, ...resultNotes(dql, checked, origin)]
   if (!rows.length) return done('table', result.values.length, 0, evidence, 'No rows.', limit, evidenceCut, false, notes)
   const rendered = rowBody(renderTable(api, result, dropId, rows), limit, true)
   return done('table', result.values.length, rendered.shown, evidence, rendered.body, limit, evidenceCut, rendered.cut, notes)
@@ -175,6 +177,7 @@ function list(
   result: DvListResult,
   dropId: boolean,
   limit: number,
+  first: string[],
 ): QueryOutcome {
   const evidence = new EvidenceSet(origin ? [origin] : [])
   let rows = result.values
@@ -198,7 +201,7 @@ function list(
   }
   // WITHOUT ID with a format expression: Dataview shows only the value of each { key: id, value } pair.
   const shown = dropId ? rows.map((row) => (isListPair(row) ? row.value : row)) : rows
-  const notes = resultNotes(dql, result, origin)
+  const notes = [...first, ...resultNotes(dql, result, origin)]
   if (!rows.length) return done('list', result.values.length, 0, evidence, 'No rows.', limit, evidenceCut, false, notes)
   const rendered = rowBody(shown.map(row => api.markdownList([renderValue(api, row)], RENDER_SETTINGS).trimEnd()), limit, false)
   return done('list', result.values.length, rendered.shown, evidence, rendered.body, limit, evidenceCut, rendered.cut, notes)
@@ -335,7 +338,8 @@ function task(api: DataviewApiLike, dql: string, origin: string | undefined, res
       : undefined
     if (counts) notes.unshift(counts)
     const groupNote = taskGroupNote(dql, takeTaskItems(pruned.values, { left: rendered.shown }), pruned.cut || rendered.cut)
-    if (groupNote) notes.push(groupNote)
+    const unmatched = unmatchedKeyNote(dql, pruned.values, pruned.cut)
+    notes.push(...[groupNote, unmatched].filter((note) => note !== undefined))
     return done('task', pruned.total, rendered.shown, evidence, rendered.body, limit, pruned.cut, rendered.cut, notes)
   }
   const descendants = new Set<string>()
@@ -462,12 +466,14 @@ export async function runDql(
   }
   if (!response.successful) return failure('QUERY_FAILED', `Dataview rejected the query: ${boundedMessage(response.error)}${String(response.error).includes("Unrecognized function name 'count'") ? '\nNote: Dataview has no count(). After GROUP BY, count with length(rows).' : '\nCheck DQL syntax and field names; call fields to inspect available fields.'}`)
   const result = response.value
+  const missing = result.type === 'table' || result.type === 'list' ? await missingFieldNote(api, dql, origin) : undefined
+  const first = missing ? [missing] : []
   try {
     switch (result.type) {
       case 'table':
-        return table(api, dql, origin, result, dropId, limit)
+        return table(api, dql, origin, result, dropId, limit, first)
       case 'list':
-        return list(api, dql, origin, result, dropId, limit)
+        return list(api, dql, origin, result, dropId, limit, first)
       case 'task':
         return task(api, dql, origin, result, limit)
       case 'calendar':

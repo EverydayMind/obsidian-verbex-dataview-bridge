@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { taskGroupCounts, taskGroupNote } from '../src/dql/taskGroupNotes'
+import { taskGroupCounts, taskGroupNote, unmatchedKeyNote } from '../src/dql/taskGroupNotes'
 import { buildTools } from '../src/provider/descriptor'
 
 describe('grouped task facts', () => {
@@ -45,6 +45,26 @@ describe('group counts', () => {
   })
   it('says nothing about a single group', () => {
     expect(taskGroupCounts([{ key: 'A', rows: 9 }], 600)).toBeUndefined()
+  })
+})
+
+describe('regexreplace as the key', () => {
+  const alone = (text: string) => ({ key: text, rows: [{ text }] })
+  const query = (pattern: string) => `TASK FROM "P" WHERE !completed GROUP BY regexreplace(text, "${pattern}", "$1") AS "Owner" SORT due`
+  it('says when the pattern matched none of the tasks or only some', () => {
+    expect(unmatchedKeyNote(query('.*owner (.+)'), [alone('a'), alone('b')], false))
+      .toBe('The GROUP BY key is the whole task text for all 2 tasks: the pattern in regexreplace does not match any of them.')
+    expect(unmatchedKeyNote(query('.*owner (.+)'), [alone('a'), { key: 'Kim', rows: [{ text: 'x owner Kim' }, { text: 'y owner Kim' }] }], true))
+      .toBe('Among the returned tasks, the GROUP BY key is the whole task text for 1 of 3 tasks: the pattern in regexreplace does not match those.')
+  })
+  it('says what [^] means where the pattern has it', () => {
+    expect(unmatchedKeyNote(query('.*owner \\[\\[([^]]+)\\]\\].*'), [alone('a owner [[Kim]]')], false))
+      .toContain('does not match any of them. In this pattern [^] means any character; write [^\\]] for any character except ].')
+  })
+  it('says nothing about keys that were cut out, or other keys', () => {
+    expect(unmatchedKeyNote(query('.*owner (.+)'), [{ key: 'Kim', rows: [{ text: 'x owner Kim' }] }], false)).toBeUndefined()
+    expect(unmatchedKeyNote('TASK GROUP BY text', [alone('a')], false)).toBeUndefined()
+    expect(unmatchedKeyNote('TASK WHERE completed', [{ text: 'a' }], false)).toBeUndefined()
   })
 })
 

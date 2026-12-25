@@ -39,7 +39,7 @@ Three read-only tools inspect the index and run DQL. They never change a note.
 
 - `count(...)` → `length(rows)`.
 - `sum(1)` → `length(rows)`.
-- Grouping tasks by person: when tasks have no `owner` field and the name is only a link in the text, `GROUP BY owner` puts every task into one empty group → if each task links to the assignee only, `GROUP BY outlinks[0] AS "Assignee"`. With several links the first may not be the assignee.
+- Grouping tasks by person: when the name is a link in the task text → `GROUP BY outlinks[0] AS "Assignee"` (the first link in the text). With several links the first may not be the assignee.
 - After GROUP BY, `sum(amount)` → `sum(rows.amount)`.
 - `SORT Count DESC` (an AS alias) → `SORT length(rows) DESC`.
 - `SORT "Count"` → sort by the expression.

@@ -36,14 +36,42 @@ export function taskGroupCounts(groups: Array<{ key: unknown; rows: number }>, r
   return `The result has ${groups.length} groups. Rows in each: ${named.join(', ')}${rest ? `, and ${rest} more group${rest === 1 ? '' : 's'}` : ''}.`
 }
 
-export function taskGroupNote(dql: string, values: unknown[], cut: boolean): string | undefined {
+/** What stands after GROUP BY, up to AS or the next clause. */
+function groupExpression(dql: string): string {
   const tokens = tokenize(dql) ?? []
   const word = (i: number, value: string) => tokens[i]?.type === 'word' && tokens[i].text.toLowerCase() === value
   const index = tokens.findIndex((token, i) => token.depth === 0 && word(i, 'group') && word(i + 1, 'by'))
-  if (index < 0 || !tokens[index + 2]) return undefined
   const start = index + 2
+  if (index < 0 || !tokens[start]) return ''
   const end = tokens.findIndex((token, i) => i > start && token.depth === 0 && token.type === 'word' && ['as', 'sort', 'where', 'limit', 'flatten', 'group'].includes(token.text.toLowerCase()))
-  const expression = dql.slice(tokens[start].start, end < 0 ? dql.length : tokens[end].start).trim()
+  return dql.slice(tokens[start].start, end < 0 ? dql.length : tokens[end].start).trim()
+}
+
+/**
+ * regexreplace gives the text back as it was when its pattern matches nothing. Every task is then a group of its own,
+ * which looks like a result.
+ */
+export function unmatchedKeyNote(dql: string, values: unknown[], cut: boolean): string | undefined {
+  const expression = groupExpression(dql)
+  if (!/^regexreplace\s*\(/i.test(expression)) return undefined
+  let total = 0
+  let unmatched = 0
+  for (const group of values as Array<{ key?: unknown; rows?: unknown }>) {
+    if (!Array.isArray(group?.rows)) return undefined
+    for (const row of group.rows as Array<{ text?: unknown }>) {
+      total++
+      if (typeof group.key === 'string' && group.key === row?.text) unmatched++
+    }
+  }
+  if (!unmatched) return undefined
+  const tasks = unmatched === total ? `all ${total} tasks` : `${unmatched} of ${total} tasks`
+  const any = expression.includes('[^]') ? ' In this pattern [^] means any character; write [^\\]] for any character except ].' : ''
+  return `${cut ? 'Among the returned tasks, the' : 'The'} GROUP BY key is the whole task text for ${tasks}: the pattern in regexreplace does not match ${unmatched === total ? 'any of them' : 'those'}.${any}`
+}
+
+export function taskGroupNote(dql: string, values: unknown[], cut: boolean): string | undefined {
+  const expression = groupExpression(dql)
+  if (!expression) return undefined
   let total = 0
   let empty = 0
   const own = new Set<string>()

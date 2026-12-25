@@ -59,6 +59,20 @@ describe('0.2 source and fields', () => {
     expect(texts(result)).toContain('1 notes could not be read')
     expect(evidenceOf(result)).toEqual(['A.md', 'B.md'])
   })
+  it('lists what the first links of the tasks are, since no field name shows it', async () => {
+    const api = fakeApi({ type: 'list', values: [], primaryMeaning: { type: 'path' } }, ['A.md'])
+    const to = (...paths: string[]) => ({ completed: false, outlinks: paths.map((path) => link(path)) })
+    const tasks = [to('People/Kim.md', 'Plan.md'), to('People/Kim.md'), to('People/Lee.md'), to()].map((extra, line) => item('A.md', 'x', { line, ...extra }))
+    api.page = (path) => ({ file: { path, tasks } })
+    const call = createBridgeRuntime(ports({ api }), '0.1.0').provider.callTool as (name: string, args: unknown) => Promise<any>
+    const text = texts(await call('fields', {}))
+    expect(text).toContain('Task field outlinks (links in the task text): 3 tasks with a value. outlinks[0], the first link: "[[People/Kim.md]]" (2), "[[People/Lee.md]]" (1)')
+    expect(text).toContain('completed for completion, and outlinks[0] for the first name linked in the task text.')
+    api.page = (path) => ({ file: { path, tasks: [item(path, 'x', { line: 1 })] } })
+    const plain = texts(await call('fields', {}))
+    expect(plain).not.toContain('outlinks')
+    expect(plain).toContain('Use TASK for tasks, due for deadlines, and completed for completion.')
+  })
   it('keeps dates and line breaks safe in each rendered row', async () => {
     const date = { isLuxonDateTime: true, hour: 0, minute: 0, second: 0, toFormat: (format: string) => format === 'yyyy-MM-dd' ? '2026-10-01' : '2026-10-01 12:00' }
     const api = fakeApi({ type: 'table', headers: ['id', 'value'], values: [[link('A.md'), [date, 'a\nb']], [link('B.md'), date]], idMeaning: { type: 'path' } })
