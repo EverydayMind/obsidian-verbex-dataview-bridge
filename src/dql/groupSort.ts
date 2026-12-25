@@ -6,6 +6,9 @@ const LITERALS = new Set(['true', 'false', 'null', 'and', 'or'])
 
 type Clause = { name: string; tokens: Token[] }
 
+/** A part of the query as a message names it. The message says it twice, and a query can be thousands of characters. */
+export const quoted = (part: string): string => (part.length > 160 ? `${part.slice(0, 160)}…` : part)
+
 const isWord = (token: Token | undefined, values: Set<string>): boolean =>
   token?.type === 'word' && values.has(token.text.toLowerCase())
 
@@ -70,7 +73,8 @@ export function deadGroupSort(dql: string, rows: string): string | undefined {
           sortedBefore.add(field.expression)
           continue
         }
-        const known = new Set([...group.names, 'this'].map((value) => value.toLowerCase()))
+        // `row["My name"]` reads a name that is not one word.
+        const known = new Set([...group.names, 'this', 'row'].map((value) => value.toLowerCase()))
         if (!field.names.length || field.names.some((value) => known.has(value.toLowerCase()))) continue
         // The rows are in this order already, or the groups are: Dataview puts them in the order of their key.
         if (sortedBefore.has(field.expression) || (field.expression === group.expression && !field.down)) continue
@@ -80,7 +84,7 @@ export function deadGroupSort(dql: string, rows: string): string | undefined {
     }
   }
   if (!group || !dead.length) return undefined
-  const fields = dead.join(', ')
+  const fields = quoted(dead.join(', '))
   const names = `${group.names.slice(0, -1).join(', ')} and ${group.names[group.names.length - 1]}`
   const groups = rows !== 'tasks' && example ? `, and SORT ${example} after it orders the groups` : ''
   return `SORT ${fields} after GROUP BY orders nothing: it compares the groups, and a group has only ${names}. SORT ${fields} before GROUP BY orders the ${rows} in each group${groups}.`

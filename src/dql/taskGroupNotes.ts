@@ -1,4 +1,5 @@
 import { tokenize } from './fromScanner'
+import { quoted } from './groupSort'
 
 const structural = new Set(['path', 'line', 'list', 'children', 'subtasks', 'parent', 'section', 'header', 'link', 'text', 'visual', 'status', 'checked', 'completed', 'fullyCompleted', 'task', 'real', 'annotated', 'lineCount', 'blockId', 'position', 'symbol', 'file'])
 
@@ -122,6 +123,6 @@ export function taskGroupNote(dql: string, values: unknown[], cut: boolean): Key
     ? ` outlinks[0], the first link in the task text, has a value for ${of(linked)}: ${linkTexts.slice(0, NAMED).join(', ')}${linkTexts.length > NAMED ? ', …' : ''} (${linkTexts.length} ${linkTexts.length === 1 ? 'value' : 'values'}).`
     : ''
   if (empty === total && total > 1 && values.length === 1 && !cut)
-    return { broken: true, text: `GROUP BY ${expression} groups nothing. It is empty for all ${total} tasks, so they stand under one heading without a name.${fields}${links}` }
-  return { broken: false, text: `${scope} the GROUP BY key is empty for ${of(empty)} (${expression}).${fields}${links}`.trimStart().replace(/^the /, 'The ') }
+    return { broken: true, text: `GROUP BY ${quoted(expression)} groups nothing. It is empty for all ${total} tasks, so they stand under one heading without a name.${fields}${links}` }
+  return { broken: false, text: `${scope} the GROUP BY key is empty for ${of(empty)} (${quoted(expression)}).${fields}${links}`.trimStart().replace(/^the /, 'The ') }
 }

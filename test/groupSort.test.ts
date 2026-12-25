@@ -24,6 +24,7 @@ describe('a SORT behind GROUP BY', () => {
     'GROUP BY outlinks[0] SORT min(map(rows, (r) => r.due))',
     'GROUP BY outlinks[0] AS "담당" SORT 담당 DESC',
     'GROUP BY outlinks[0] AS who SORT who DESC',
+    'GROUP BY outlinks[0] AS "담당 부서" SORT row["담당 부서"] DESC',
     'GROUP BY status SORT status DESC',
     'GROUP BY outlinks[0] SORT this.file.name',
     'GROUP BY outlinks[0] FLATTEN rows AS r SORT r.due',
@@ -51,6 +52,11 @@ describe('a SORT behind GROUP BY', () => {
       'SORT date DESC after GROUP BY orders nothing: it compares the groups, and a group has only key, status and rows. SORT date DESC before GROUP BY orders the rows in each group, and SORT min(rows.date) after it orders the groups.',
     )
     expect(deadGroupSort('LIST GROUP BY status SORT upper(kind)', 'rows')).toMatch(/orders the rows in each group\.$/)
+  })
+  it('names a long expression by its beginning', () => {
+    const text = tasks(`GROUP BY outlinks[0] SORT default(due, "${'z'.repeat(7000)}")`)
+    expect(text).toMatch(/^SORT default\(due, "z+… after GROUP BY orders nothing/)
+    expect(text?.length).toBeLessThan(700)
   })
   it('leaves a query alone that it cannot read', () => {
     expect(deadGroupSort('TASK GROUP BY "a SORT due', 'tasks')).toBeUndefined()
