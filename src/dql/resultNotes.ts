@@ -1,5 +1,17 @@
 import { hasGroupBy, tokenize } from './fromScanner'
-import type { DvQueryResult } from './dataviewTypes'
+import { linkPath, type DvLink, type DvQueryResult, type DvTableResult } from './dataviewTypes'
+import { hasWithoutId } from './guards'
+
+/** Columns that only repeat the first one, which Dataview adds by itself: TABLE file.link AS "Title". */
+function repeatedFirstColumn(result: DvTableResult, grouped: boolean): string[] {
+  const { headers, values } = result
+  const isLink = linkPath(values[0][0]) !== undefined
+  const same = (a: unknown, b: unknown) => a != null && (a === b || linkPath(a) !== undefined && linkPath(a) === linkPath(b) && (a as DvLink).subpath === (b as DvLink).subpath)
+  // One row can hold the same number or word in two columns by chance.
+  if (!isLink && values.length < 2) return []
+  return headers.flatMap((header, index) => index && values.every(row => same(row[0], row[index]))
+    ? [`The columns ${headers[0]} and ${header} show the same ${isLink ? 'link' : 'value'} in all ${values.length} rows. Dataview puts ${headers[0]} first in every ${grouped ? 'grouped ' : ''}TABLE; TABLE WITHOUT ID leaves it out.`] : [])
+}
 
 export function resultNotes(dql: string, result: DvQueryResult, origin?: string): string[] {
   const tokens = tokenize(dql) ?? []
@@ -12,6 +24,7 @@ export function resultNotes(dql: string, result: DvQueryResult, origin?: string)
     result.headers.forEach((header, index) => {
       if (result.values.every(row => row[index] == null)) notes.push(`Column "${header}" is empty in all ${count} rows. ${grouped ? 'After GROUP BY, fields of the grouped notes are read as rows.X, for example sum(rows.X).' : 'Check the field name with `fields`.'}`)
     })
+    if (!hasWithoutId(dql)) notes.push(...repeatedFirstColumn(result, grouped))
     const tableEnd = tokens.findIndex(t => t.depth === 0 && t.type === 'word' && ['from', 'where', 'group', 'sort', 'flatten', 'limit'].includes(t.text.toLowerCase()))
     const end = tableEnd < 0 ? tokens.length : tableEnd
     const aliases: Array<{ name: string; expression: string; original: string }> = []
