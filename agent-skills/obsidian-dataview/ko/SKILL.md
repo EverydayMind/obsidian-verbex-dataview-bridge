@@ -1,6 +1,6 @@
 ---
 name: Obsidian Dataview 사용법
-description: Dataview 쿼리(DQL) 작성을 돕고, Verbex Dataview Bridge로 읽기 전용 조회를 실행해 노트 데이터를 확인합니다.
+description: 노트나 할 일을 조건대로 모아 보여 주는 표·목록을 노트에 넣습니다. 원본이 바뀌면 저절로 갱신되고, 사람이나 속성별로 묶을 수 있습니다(Dataview 쿼리). Verbex Dataview Bridge로 실행해 확인합니다.
 trigger_keywords: [dataview, dql, 데이터뷰, 데이터뷰 쿼리, 인라인 필드]
 applies_to: [markdown]
 preferred-tools:

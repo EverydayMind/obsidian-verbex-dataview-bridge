@@ -1,6 +1,6 @@
 ---
 name: Obsidian Dataview Guide
-description: Helps write Dataview queries (DQL) and run them read-only through Verbex Dataview Bridge to look up note data.
+description: Puts a table or list in a note that gathers notes or tasks by condition. It renews itself when the source changes and can group by person or property (a Dataview query). Runs and checks it through Verbex Dataview Bridge.
 trigger_keywords: [dataview, dql, dataview query, dataview table, query notes, inline field]
 applies_to: [markdown]
 preferred-tools:
