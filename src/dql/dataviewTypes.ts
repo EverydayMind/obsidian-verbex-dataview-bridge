@@ -25,7 +25,14 @@ export type DvQueryResult = DvTableResult | DvListResult | DvTaskResult | DvCale
 export type DvResult = { successful: true; value: DvQueryResult } | { successful: false; error: string }
 
 /** settings.ts DataviewSettings: what of a note Dataview runs at all. */
-export type DataviewSettingsLike = { enableDataviewJs?: unknown; enableInlineDataviewJs?: unknown; enableInlineDataview?: unknown }
+export type DataviewSettingsLike = {
+  enableDataviewJs?: unknown
+  enableInlineDataviewJs?: unknown
+  enableInlineDataview?: unknown
+  dataviewJsKeyword?: unknown
+  inlineQueryPrefix?: unknown
+  inlineJsQueryPrefix?: unknown
+}
 
 export type DataviewApiLike = {
   settings?: DataviewSettingsLike

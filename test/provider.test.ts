@@ -191,12 +191,16 @@ describe('callTool render_note_blocks', () => {
     const defaults = await shown({ enableInlineDataview: true, enableDataviewJs: false, enableInlineDataviewJs: false })
     expect(defaults).toContain('at lines 2, 5 the note shows "Dataview JS queries are disabled" and no result. Two ways: write it as a ```dataview block')
     expect(defaults).toContain('tell the user to turn on "Enable JavaScript queries" in Dataview\'s settings.')
-    expect(defaults).toContain('Inline JavaScript queries are off in Dataview\'s settings, so at line 1 the note shows "(disabled; enable in settings)".')
+    expect(defaults).toContain('Inline JavaScript queries are off in Dataview\'s settings, so at line 1 the note shows no result. An inline query without $ (`= this.<property>`) needs no such setting.')
     expect(defaults).not.toContain('Inline queries are off')
     const inlineOnly = await shown({ enableInlineDataview: false, enableDataviewJs: true, enableInlineDataviewJs: false })
     expect(inlineOnly).toContain('Inline queries are off in Dataview\'s settings, so at line 1')
-    expect(inlineOnly).toContain('Inline JavaScript queries are off')
+    expect(inlineOnly).toContain('Inline JavaScript queries are off in Dataview\'s settings, so at line 1 the note shows no result.\n')
     expect(inlineOnly).not.toContain('Dataview JS queries are disabled')
+    // With a keyword and prefixes of the user's own, these items are plain code to Dataview.
+    const off = { enableInlineDataview: false, enableDataviewJs: false, enableInlineDataviewJs: false }
+    expect(await shown({ ...off, dataviewJsKeyword: 'dvjs', inlineJsQueryPrefix: 'js=', inlineQueryPrefix: 'dv=' })).not.toContain('settings')
+    expect(await shown({ ...off, dataviewJsKeyword: 'dataviewjs', inlineJsQueryPrefix: '$=', inlineQueryPrefix: '=' })).toContain('JavaScript queries are off')
     // On, or not told: nothing is claimed.
     for (const settings of [{ enableInlineDataview: true, enableDataviewJs: true, enableInlineDataviewJs: true }, undefined, {}]) expect(await shown(settings)).not.toContain('settings')
   })
