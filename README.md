@@ -40,7 +40,7 @@ Ask Verbex in your own words. The agent checks your field names with `fields`, w
 
 ### Writing a query into a note
 
-Ask for a query and where to put it, for example "add a list of the meetings this person attended to this note, so it also works when I copy it to other people's notes". The agent tests the query with that note as `this` before it proposes the edit, and runs the note's blocks again afterwards. Queries meant to be copied between notes use `this`:
+Ask for a query and where to put it, for example "add a list of the meetings this person attended to this note, so it also works when I copy it to other people's notes". The agent tests the query with that note as `this` before it proposes the edit, and runs the note's blocks again afterwards. With Verbex 0.10.1 or later, the agent is also pointed to `render_note_blocks` after it saves a note with a `dataview` block. Queries meant to be copied between notes use `this`:
 
 ```dataview
 LIST FROM "Meetings" WHERE contains(attendees, this.file.link) SORT date DESC
@@ -60,13 +60,14 @@ Verbex's chat renders `dataview` blocks live against the note that is open. A qu
 
 - Dates are ISO (`2026-11-06`, `2026-11-06 14:30`), lists and objects are plain text rather than HTML, and tables have one row per line without column padding. Values are rendered with Dataview's own Markdown renderers.
 - Tasks of an ungrouped `TASK` query are listed under `From [[note]]:` lines, so the agent can name the note each task came from.
+- A result that looks right although it is not begins with the problem and the way to correct it: a `GROUP BY` that groups nothing, a `SORT` behind `GROUP BY` that orders nothing, a text compared with a link, a field that none of the selected notes has, or a property of the note itself (`this.…`) that is still empty.
 - Short `Note:` lines state facts the agent would otherwise miss: a column that is empty in every row (after `GROUP BY`, fields are read as `rows.field`), `SORT` or `WHERE` on a name defined with `AS` (Dataview evaluates them before it builds the columns), `SORT` by a constant text, `WITHOUT ID` hiding the group key, `this` used without `origin`, how many rows the text shows when it was cut, and that Dataview has no `count()`.
 - A result is cut at 20,000 characters, and the text says so.
 
 ## Read-only, DQL only
 
 - Nothing in your vault is changed.
-- **DataviewJS is never executed.** `dataviewjs` blocks and inline queries (`` `= ...` ``, `` `$= ...` ``) are listed by `render_note_blocks` as "not executed". `query` refuses code fences, `dataviewjs`, `$=` and anything that does not start with `TABLE`, `LIST`, `TASK` or `CALENDAR`.
+- **DataviewJS is never executed.** `dataviewjs` blocks and inline queries (`` `= ...` ``, `` `$= ...` ``) are listed by `render_note_blocks` as "not executed". It only reads their text, names a `dv.pages(…)` source that Dataview cannot read, and says when the settings of Dataview keep such a block or an inline query from showing a result. `query` refuses code fences, `dataviewjs`, `$=` and anything that does not start with `TABLE`, `LIST`, `TASK` or `CALENDAR`.
 
 ## Privacy behaviour
 
