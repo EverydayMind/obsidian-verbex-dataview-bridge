@@ -4,6 +4,7 @@ import { scanNote } from '../dql/noteBlocks'
 import { scanFrom, validFrom } from '../dql/fromScanner'
 import { collectFields } from '../dql/fields'
 import { wrongJsSources } from '../dql/jsSources'
+import { offInSettings } from '../dql/offInSettings'
 import { QueryOutcome, RESULT_TEXT_CHARS, boundedMessage, runDql } from '../dql/runQuery'
 import { buildToolAvailability } from './availability'
 import { resolveDataview } from './capabilities'
@@ -225,6 +226,7 @@ async function toolRenderNoteBlocks(ports: BridgePorts, args: unknown): Promise<
         : `Line ${item.line}: inline query ${item.excerpt} not executed (DataviewJS/inline is never run).`,
     )
   if (scan.extraUnrun) lines.push(`${scan.extraUnrun} more not-executed items are not listed.`)
+  lines.push(...offInSettings(afterRead.api.settings, scan.unrun))
   const text = [lines.join('\n'), ...sections].join('\n\n')
   return okResult(text, [...evidence])
 }

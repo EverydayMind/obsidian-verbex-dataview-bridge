@@ -184,6 +184,22 @@ describe('callTool render_note_blocks', () => {
     expect(api.calls).toHaveLength(0)
     expect(evidenceOf(result)).toEqual(['N.md'])
   })
+  it('says what the note shows where the settings of Dataview keep an item from running', async () => {
+    const note = ['`$= dv.current().file.name` and `= this.file.name`', '```dataviewjs', 'dv.list([1])', '```', '```dataviewjs', 'dv.list([2])', '```'].join('\n')
+    const shown = async (settings?: Record<string, unknown>) =>
+      texts(await setup({ api: { ...fakeApi(table([])), ...(settings ? { settings } : {}) }, notes: { 'N.md': note } }).call('render_note_blocks', { path: 'N.md' }))
+    const defaults = await shown({ enableInlineDataview: true, enableDataviewJs: false, enableInlineDataviewJs: false })
+    expect(defaults).toContain('at lines 2, 5 the note shows "Dataview JS queries are disabled" and no result. Two ways: write it as a ```dataview block')
+    expect(defaults).toContain('tell the user to turn on "Enable JavaScript queries" in Dataview\'s settings.')
+    expect(defaults).toContain('Inline JavaScript queries are off in Dataview\'s settings, so at line 1 the note shows "(disabled; enable in settings)".')
+    expect(defaults).not.toContain('Inline queries are off')
+    const inlineOnly = await shown({ enableInlineDataview: false, enableDataviewJs: true, enableInlineDataviewJs: false })
+    expect(inlineOnly).toContain('Inline queries are off in Dataview\'s settings, so at line 1')
+    expect(inlineOnly).toContain('Inline JavaScript queries are off')
+    expect(inlineOnly).not.toContain('Dataview JS queries are disabled')
+    // On, or not told: nothing is claimed.
+    for (const settings of [{ enableInlineDataview: true, enableDataviewJs: true, enableInlineDataviewJs: true }, undefined, {}]) expect(await shown(settings)).not.toContain('settings')
+  })
   it('shows a failing block as text and keeps going', async () => {
     const note = ['```dataview', 'TABLE (', '```', '```dataview', 'LIST', '```'].join('\n')
     const api = fakeApi((source) => (source.startsWith('TABLE') ? 'Parse error' : ({ type: 'list', values: [link('A.md')], primaryMeaning: { type: 'path' } } as never)))

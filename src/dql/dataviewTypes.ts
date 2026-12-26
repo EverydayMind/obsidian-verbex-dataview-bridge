@@ -24,7 +24,11 @@ export type DvQueryResult = DvTableResult | DvListResult | DvTaskResult | DvCale
 /** api/result.ts Result: Success has `value`, Failure has `error`. */
 export type DvResult = { successful: true; value: DvQueryResult } | { successful: false; error: string }
 
+/** settings.ts DataviewSettings: what of a note Dataview runs at all. */
+export type DataviewSettingsLike = { enableDataviewJs?: unknown; enableInlineDataviewJs?: unknown; enableInlineDataview?: unknown }
+
 export type DataviewApiLike = {
+  settings?: DataviewSettingsLike
   query(source: string, originFile?: string, settings?: { forceId?: boolean }): Promise<DvResult>
   /** Returns a DataArray<string>; iterable. Throws on a parse error. */
   pagePaths(query?: string, originFile?: string): Iterable<string>
